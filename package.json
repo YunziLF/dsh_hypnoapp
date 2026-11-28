@@ -1,0 +1,48 @@
+{
+  "name": "dsh-hypno-edu",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Hypno-Education panel for DeepSeek Harness: four modes (hypnosis / paralysis / rewrite / heat), twelve zones, prompt injection scoped to a workspace or session.",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "roleplay",
+    "panel"
+  ],
+  "license": "MIT",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "lib/*.js",
+    "cordis.patch.yml",
+    "assets/*",
+    "docs/*"
+  ],
+  "scripts": {
+    "test": "node --test test/state.test.mjs",
+    "check": "node --check index.js && node --check client.js",
+    "prompt": "node scripts/dump-prompt.mjs"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  },
+  "engines": {
+    "dsh": ">=0.2.0 <0.3.0-0"
+  }
+}

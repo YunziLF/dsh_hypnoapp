@@ -1,0 +1,807 @@
+window.__ModuleLoader__.load({
+  id: 'dsh-hypno-edu',
+  factory(require) {
+    const React = require('react')
+    const h = React.createElement
+
+    const NS = 'dsh-hypno-edu'
+    const API = '/api/hypno-edu'
+    const POLL_MS = 2500
+
+    /* ------------------------------------------------------------ 文案 */
+
+    const zh = {
+      'panel.title': '催眠教育',
+      'panel.subtitle': '四种模式 · 十二处',
+      'tab.overview': '总览',
+      'tab.zones': '部位',
+      'tab.logs': '日志',
+      'tab.settings': '设置',
+      'mode.hypnosis': '催眠',
+      'mode.paralysis': '麻痹',
+      'mode.rewrite': '常识篡改',
+      'mode.heat': '发情',
+      'mode.on': '进行中',
+      'mode.off': '未施加',
+      'mode.enter': '施加',
+      'mode.exit': '解除',
+      'stage.idle': '未施加',
+      'stage.entering': '起效中',
+      'stage.latched': '唯命是从',
+      'stage.releasing': '解除中',
+      'field.progress': '进度',
+      'field.obedience': '服从',
+      'field.resistance': '反抗',
+      'field.permanent': '常時発情',
+      'field.seal': '记忆封存',
+      'field.reversed': '反向要求',
+      'zones.title': '敏感带',
+      'zones.level': 'Lv',
+      'zones.ecstasy': '高潮',
+      'zones.sensitivity': '灵敏度',
+      'zones.pick': '选一个部位',
+      'zones.method': '手段',
+      'logs.title': '调教日志',
+      'logs.empty': '还没有记录',
+      'logs.all': '全部',
+      'settings.scope': '生效范围',
+      'settings.workspaces': '工作区（一行一个）',
+      'settings.sessions': '会话 id（一行一个）',
+      'settings.persona': '人设底色',
+      'settings.paren': '括号样式',
+      'settings.parenMax': '每轮描写条数',
+      'settings.sealMinutes': '记忆封存（分钟）',
+      'settings.inject': '注入提示词',
+      'settings.bridge': '激素桥',
+      'settings.save': '保存',
+      'settings.saved': '已保存',
+      'settings.reset': '全部重置',
+      'settings.resetConfirm': '再点一次确认重置',
+      'bridge.off': '关闭',
+      'bridge.read': '只读',
+      'bridge.readwrite': '读写',
+      'state.outOfScope': '这个工作区/会话不在生效范围内',
+      'state.outOfScopeHint': '到「设置 → 生效范围」把当前工作区加进去',
+      'state.empty': '还没有任何状态',
+      'state.emptyHint': '施加一个模式，或去「部位」点一下',
+      'state.error': '读不到状态',
+      'summary.climax': '累计高潮',
+      'summary.passive': '其中被动',
+      'summary.recent': '最近',
+      'time.just': '刚刚',
+      'time.min': '分钟前',
+      'time.hour': '小时前',
+      'time.day': '天前',
+      'log.apply': '施术',
+      'log.modeOn': '开始',
+      'log.modeOff': '关闭',
+      'log.latch': '进入唯命是从',
+      'log.levelUp': '等级提升',
+      'log.climax': '高潮',
+      'log.passiveClimax': '被动高潮',
+      'log.memorySeal': '记忆封存',
+      'log.decay': '消退',
+      'log.manual': '操作',
+      'sidebar.label': '催眠教育',
+    }
+
+    const en = {
+      'panel.title': 'Hypno Education',
+      'panel.subtitle': 'four modes · twelve zones',
+      'tab.overview': 'Overview',
+      'tab.zones': 'Zones',
+      'tab.logs': 'Logs',
+      'tab.settings': 'Settings',
+      'mode.hypnosis': 'Hypnosis',
+      'mode.paralysis': 'Paralysis',
+      'mode.rewrite': 'Rewrite',
+      'mode.heat': 'Heat',
+      'mode.on': 'active',
+      'mode.off': 'idle',
+      'mode.enter': 'Apply',
+      'mode.exit': 'Release',
+      'stage.idle': 'idle',
+      'stage.entering': 'taking hold',
+      'stage.latched': 'obedient',
+      'stage.releasing': 'releasing',
+      'field.progress': 'Progress',
+      'field.obedience': 'Obedience',
+      'field.resistance': 'Resistance',
+      'field.permanent': 'Permanent heat',
+      'field.seal': 'Memory sealed',
+      'field.reversed': 'Reversed',
+      'zones.title': 'Zones',
+      'zones.level': 'Lv',
+      'zones.ecstasy': 'climax',
+      'zones.sensitivity': 'sensitivity',
+      'zones.pick': 'Pick a zone',
+      'zones.method': 'Method',
+      'logs.title': 'Log',
+      'logs.empty': 'nothing yet',
+      'logs.all': 'all',
+      'settings.scope': 'Scope',
+      'settings.workspaces': 'Workspaces (one per line)',
+      'settings.sessions': 'Session ids (one per line)',
+      'settings.persona': 'Persona',
+      'settings.paren': 'Parenthesis',
+      'settings.parenMax': 'Body notes per reply',
+      'settings.sealMinutes': 'Seal minutes',
+      'settings.inject': 'Inject prompt',
+      'settings.bridge': 'Hormone bridge',
+      'settings.save': 'Save',
+      'settings.saved': 'saved',
+      'settings.reset': 'Reset all',
+      'settings.resetConfirm': 'tap again to confirm',
+      'bridge.off': 'off',
+      'bridge.read': 'read',
+      'bridge.readwrite': 'read/write',
+      'state.outOfScope': 'This workspace/session is out of scope',
+      'state.outOfScopeHint': 'Add it under Settings → Scope',
+      'state.empty': 'No state yet',
+      'state.emptyHint': 'Apply a mode, or touch a zone',
+      'state.error': 'Cannot read state',
+      'summary.climax': 'climaxes',
+      'summary.passive': 'passive',
+      'summary.recent': 'last',
+      'time.just': 'just now',
+      'time.min': 'min ago',
+      'time.hour': 'h ago',
+      'time.day': 'd ago',
+      'log.apply': 'touch',
+      'log.modeOn': 'on',
+      'log.modeOff': 'off',
+      'log.latch': 'latched',
+      'log.levelUp': 'level up',
+      'log.climax': 'climax',
+      'log.passiveClimax': 'passive climax',
+      'log.memorySeal': 'sealed',
+      'log.decay': 'faded',
+      'log.manual': 'manual',
+      'sidebar.label': 'Hypno Education',
+    }
+
+    /* ------------------------------------------------------------ 请求器 */
+
+    const boot = (typeof window !== 'undefined' && window.__DSH_HYPNO_EDU__) || {}
+    let backendCwd = ''
+
+    function apiQuery(extra) {
+      const parts = []
+      const base = String(boot.query || '')
+      if (base) parts.push(base.replace(/^\?/, ''))
+      if (backendCwd) parts.push(`cwd=${encodeURIComponent(backendCwd)}`)
+      if (extra && extra.session) parts.push(`session=${encodeURIComponent(extra.session)}`)
+      return parts.length ? `?${parts.join('&')}` : ''
+    }
+
+    async function call(pathname, init) {
+      const res = await fetch(`${boot.base || API}${pathname}${apiQuery()}`, {
+        cache: 'no-store',
+        ...init,
+      })
+      const text = await res.text()
+      let data = null
+      try { data = text ? JSON.parse(text) : null } catch { data = null }
+      return { status: res.status, ok: res.ok, data }
+    }
+
+    function artUrl(name) {
+      const q = []
+      if (boot.query) q.push(String(boot.query).replace(/^\?/, ''))
+      if (backendCwd) q.push(`cwd=${encodeURIComponent(backendCwd)}`)
+      q.push(`name=${encodeURIComponent(name)}`)
+      return `${boot.base || API}/art?${q.join('&')}`
+    }
+
+    const post = (pathname, body) => call(pathname, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body || {}),
+    })
+
+    /* ------------------------------------------------------------ 小工具 */
+
+    function ago(t, tr) {
+      if (!t) return '—'
+      const ms = Date.now() - t
+      if (ms < 60_000) return tr('time.just')
+      if (ms < 3_600_000) return `${Math.floor(ms / 60_000)} ${tr('time.min')}`
+      if (ms < 86_400_000) return `${Math.floor(ms / 3_600_000)} ${tr('time.hour')}`
+      return `${Math.floor(ms / 86_400_000)} ${tr('time.day')}`
+    }
+
+    /* ------------------------------------------------------------ 样式 */
+
+    const CSS = `
+    .he-root{box-sizing:border-box;height:100%;display:flex;flex-direction:column;
+      background:#14161a;color:#e6e8ec;font-size:13px;line-height:1.6;position:relative;overflow:hidden}
+    .he-bg{position:absolute;inset:0;background-size:cover;background-position:center;
+      filter:blur(18px) brightness(.4);opacity:.55;pointer-events:none}
+    .he-head{position:relative;display:flex;align-items:baseline;gap:10px;
+      padding:14px 18px 8px;border-bottom:1px solid rgba(255,255,255,.06)}
+    .he-head b{font-size:15px;letter-spacing:.5px}
+    .he-head span{color:#8b929e;font-size:11px}
+    .he-nav{position:relative;display:flex;gap:4px;padding:8px 14px 0}
+    .he-nav button{background:transparent;border:0;color:#8b929e;padding:6px 12px;
+      border-radius:8px 8px 0 0;cursor:pointer;font-size:12px}
+    .he-nav button[data-on="true"]{background:rgba(255,255,255,.06);color:#e6e8ec}
+    .he-body{position:relative;flex:1;overflow:auto;padding:14px 18px 24px}
+    .he-grid{display:grid;grid-template-columns:minmax(240px,1fr) minmax(300px,1.1fr);gap:16px}
+    @media (max-width:820px){.he-grid{grid-template-columns:1fr}}
+    .he-card{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);
+      border-radius:12px;padding:12px 14px}
+    .he-art{position:relative;border-radius:12px;overflow:hidden;
+      background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.07)}
+    .he-art img{display:block;width:100%;height:auto}
+    .he-art .he-line{position:absolute;inset:0;mix-blend-mode:screen;opacity:.45;pointer-events:none}
+    .he-spot{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;
+      border:1px solid rgba(120,220,230,.5);background:rgba(110,200,215,.12);cursor:pointer;
+      transition:transform .15s ease,background .15s ease}
+    .he-spot:hover{transform:scale(1.25);background:rgba(110,200,215,.35)}
+    .he-spot[data-hot="true"]{background:rgba(224,131,108,.5);border-color:rgba(224,131,108,.9)}
+    .he-spot[data-hot="true"]::after{content:'';position:absolute;inset:-6px;border-radius:50%;
+      border:1px solid rgba(224,131,108,.35)}
+    .he-mode{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
+    .he-mode:last-child{margin-bottom:0}
+    .he-mode-top{display:flex;align-items:center;gap:8px}
+    .he-dot{width:8px;height:8px;border-radius:50%;flex:none}
+    .he-mode-name{font-weight:600;letter-spacing:.5px}
+    .he-badge{margin-left:auto;font-size:11px;color:#8b929e}
+    .he-bar{height:6px;border-radius:3px;background:rgba(255,255,255,.08);overflow:hidden}
+    .he-bar i{display:block;height:100%;border-radius:3px;transition:width .3s ease}
+    .he-btn{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);
+      color:#e6e8ec;border-radius:8px;padding:4px 10px;cursor:pointer;font-size:12px}
+    .he-btn:hover{background:rgba(255,255,255,.14)}
+    .he-btn[data-primary="true"]{background:rgba(111,195,201,.22);border-color:rgba(111,195,201,.5)}
+    .he-btn[data-danger="true"]{background:rgba(224,131,108,.18);border-color:rgba(224,131,108,.45)}
+    .he-btn:disabled{opacity:.4;cursor:default}
+    .he-meta{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px;color:#8b929e;font-size:11px}
+    .he-zones{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+    .he-zone{display:flex;gap:10px;align-items:center;background:rgba(255,255,255,.04);
+      border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:8px 10px;cursor:pointer}
+    .he-zone[data-sel="true"]{border-color:rgba(111,195,201,.6);background:rgba(111,195,201,.12)}
+    .he-zone img{width:26px;height:26px;object-fit:contain;flex:none;opacity:.85}
+    .he-zone .he-zn{font-size:12px}
+    .he-zone .he-zv{font-size:11px;color:#8b929e}
+    .he-mini{height:4px;border-radius:2px;background:rgba(255,255,255,.08);margin-top:4px;overflow:hidden}
+    .he-mini i{display:block;height:100%;background:rgba(111,195,201,.75)}
+    .he-methods{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+    .he-method{display:flex;flex-direction:column;align-items:center;gap:4px;width:64px;
+      padding:6px 4px;border-radius:8px;border:1px solid rgba(255,255,255,.1);
+      background:rgba(255,255,255,.03);cursor:pointer;font-size:11px;color:#c9cdd4}
+    .he-method:hover{background:rgba(111,195,201,.16);border-color:rgba(111,195,201,.45)}
+    .he-method img{width:22px;height:22px;object-fit:contain}
+    .he-logs{display:flex;flex-direction:column;gap:6px}
+    .he-log{display:flex;gap:10px;align-items:baseline;padding:6px 10px;border-radius:8px;
+      background:rgba(255,255,255,.03)}
+    .he-log time{color:#7c828d;font-size:11px;flex:none;width:64px}
+    .he-log .he-kind{font-size:11px;padding:1px 6px;border-radius:6px;
+      background:rgba(255,255,255,.08);flex:none}
+    .he-log .he-text{color:#c9cdd4}
+    .he-filters{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+    .he-form{display:flex;flex-direction:column;gap:12px;max-width:620px}
+    .he-row{display:flex;flex-direction:column;gap:4px}
+    .he-row label{font-size:12px;color:#8b929e}
+    .he-row input,.he-row select,.he-row textarea{background:rgba(0,0,0,.3);
+      border:1px solid rgba(255,255,255,.12);border-radius:8px;color:#e6e8ec;
+      padding:6px 8px;font-size:12px;font-family:inherit}
+    .he-row textarea{min-height:64px;resize:vertical}
+    .he-inline{display:flex;align-items:center;gap:8px}
+    .he-empty{padding:28px;text-align:center;color:#8b929e}
+    .he-empty b{display:block;color:#e6e8ec;margin-bottom:6px;font-size:13px}
+    .he-flash{position:absolute;right:16px;bottom:14px;padding:6px 12px;border-radius:8px;
+      background:rgba(111,195,201,.18);border:1px solid rgba(111,195,201,.4);
+      color:#cdeff2;font-size:12px;opacity:0;transition:opacity .2s ease;pointer-events:none}
+    .he-flash[data-on="true"]{opacity:1}
+    .he-side{display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer;
+      padding:6px 4px;color:#c9cdd4;font-size:10px}
+    .he-side .he-ring{width:22px;height:22px;border-radius:50%;
+      border:1px solid rgba(111,195,201,.5);display:flex;align-items:center;justify-content:center;
+      font-size:10px;color:#9fd6da}
+    .he-side[data-on="true"] .he-ring{background:rgba(111,195,201,.25);border-color:rgba(111,195,201,.9)}
+    `
+
+    /* ------------------------------------------------------------ 立绘热区坐标（百分比，基于 1074×2175 立绘） */
+
+    const SPOTS = {
+      nipple:   { x: 47, y: 26 },
+      breast:   { x: 53, y: 29 },
+      armpit:   { x: 38, y: 24 },
+      other:    { x: 50, y: 44 },
+      buttock:  { x: 55, y: 55 },
+      thigh:    { x: 42, y: 66 },
+      clitoris: { x: 49, y: 58 },
+      vagina:   { x: 51, y: 61 },
+      anal:     { x: 57, y: 62 },
+      cervix:   { x: 50, y: 52 },
+      gspot:    { x: 46, y: 57 },
+      uterus:   { x: 52, y: 49 },
+    }
+
+    /* ------------------------------------------------------------ 组件 */
+
+    function usePanel() {
+      const [view, setView] = React.useState(null)
+      const [scope, setScope] = React.useState(null)
+      const [error, setError] = React.useState(false)
+      const [flash, setFlash] = React.useState('')
+      const alive = React.useRef(true)
+      const flashTimer = React.useRef(null)
+
+      const refresh = React.useCallback(async () => {
+        try {
+          const res = await call('/state')
+          if (!alive.current) return
+          if (res.ok && res.data && res.data.ok) {
+            setView(res.data)
+            setError(false)
+          } else if (res.status === 403) {
+            setView(null)
+            setError(false)
+          } else {
+            setError(true)
+          }
+        } catch {
+          if (alive.current) setError(true)
+        }
+      }, [])
+
+      const loadScope = React.useCallback(async () => {
+        try {
+          const res = await call('/scope')
+          if (alive.current && res.ok && res.data) setScope(res.data)
+        } catch {}
+      }, [])
+
+      React.useEffect(() => {
+        alive.current = true
+        refresh()
+        loadScope()
+        const timer = setInterval(() => {
+          if (!document.hidden) { refresh(); loadScope() }
+        }, POLL_MS)
+        const onVisible = () => { if (!document.hidden) { refresh(); loadScope() } }
+        document.addEventListener('visibilitychange', onVisible)
+        return () => {
+          alive.current = false
+          clearInterval(timer)
+          document.removeEventListener('visibilitychange', onVisible)
+          if (flashTimer.current) clearTimeout(flashTimer.current)
+        }
+      }, [refresh, loadScope])
+
+      const say = React.useCallback((text) => {
+        setFlash(text)
+        if (flashTimer.current) clearTimeout(flashTimer.current)
+        flashTimer.current = setTimeout(() => {
+          if (alive.current) setFlash('')
+        }, 1800)
+      }, [])
+
+      return { view, setView, scope, error, flash, say, refresh, loadScope }
+    }
+
+    function ModeCard({ modeKey, mode, tr, onToggle, onStrength, busy }) {
+      const on = !!mode?.on
+      const stage = mode?.stage
+      const progress = Math.round(mode?.progress || 0)
+      const accent = mode?.accent || '#6fc3c9'
+      const badge = modeKey === 'hypnosis'
+        ? tr(`stage.${stage || 'idle'}`)
+        : on ? tr('mode.on') : tr('mode.off')
+
+      return h('div', { className: 'he-mode' },
+        h('div', { className: 'he-mode-top' },
+          h('span', { className: 'he-dot', style: { background: accent, opacity: on ? 1 : 0.35 } }),
+          h('span', { className: 'he-mode-name' }, tr(`mode.${modeKey}`)),
+          h('span', { className: 'he-badge' }, badge),
+          h('button', {
+            className: 'he-btn',
+            'data-primary': on ? 'false' : 'true',
+            'data-danger': on ? 'true' : 'false',
+            disabled: busy,
+            onClick: () => onToggle(modeKey, !on),
+          }, on ? tr('mode.exit') : tr('mode.enter')),
+        ),
+        h('div', { className: 'he-bar' },
+          h('i', { style: { width: `${progress}%`, background: accent } })),
+        h('div', { className: 'he-meta' },
+          h('span', null, `${tr('field.progress')} ${progress}`),
+          modeKey === 'hypnosis' ? h('span', null, `${tr('field.obedience')} ${mode.obedience || 0}`) : null,
+          modeKey === 'paralysis' ? h('span', null, `${tr('field.resistance')} ${Math.round(mode.resistance || 0)}`) : null,
+          modeKey === 'rewrite' && mode.reversed ? h('span', null, tr('field.reversed')) : null,
+          modeKey === 'heat' && mode.permanent ? h('span', null, tr('field.permanent')) : null,
+          modeKey === 'hypnosis' && mode.sealRemainingMs > 0
+            ? h('span', null, `${tr('field.seal')} ${Math.ceil(mode.sealRemainingMs / 60000)}m`)
+            : null,
+        ),
+        h('div', { className: 'he-methods', style: { marginTop: '6px' } },
+          [1, 2, 3, 4, 5].map((level) => h('button', {
+            key: level,
+            className: 'he-btn',
+            disabled: busy || !on,
+            onClick: () => onStrength(modeKey, level),
+          }, String(level))),
+        ),
+      )
+    }
+
+    function Overview({ view, tr, onToggle, onStrength, onZone, busy }) {
+      const modes = view?.modes || {}
+      const climax = view?.climax || {}
+      const latest = view?.logs?.[0]
+
+      return h('div', { className: 'he-grid' },
+        h('div', null,
+          h('div', { className: 'he-art' },
+            h('img', { src: artUrl('zoneAnalysis_body.png'), alt: '' }),
+            h('img', { className: 'he-line', src: artUrl('zoneAnalysis_body_line.png'), alt: '' }),
+            Object.entries(SPOTS).map(([key, pos]) => {
+              const zone = view?.zones?.[key]
+              const hot = zone && (zone.level > 0 || zone.sensitivity > 0)
+              return h('button', {
+                key,
+                className: 'he-spot',
+                'data-hot': hot ? 'true' : 'false',
+                title: `${key} Lv.${zone?.level || 0}`,
+                style: { left: `${pos.x}%`, top: `${pos.y}%` },
+                onClick: () => onZone(key),
+              })
+            }),
+          ),
+          h('div', { className: 'he-card', style: { marginTop: '12px' } },
+            h('div', { className: 'he-meta', style: { marginTop: 0 } },
+              h('span', null, `${tr('summary.climax')} ${climax.total || 0}`),
+              h('span', null, `${tr('summary.passive')} ${climax.passive || 0}`),
+              h('span', null, `${tr('summary.recent')} ${ago(climax.lastAt, tr)}`),
+            ),
+            latest
+              ? h('div', { className: 'he-log', style: { marginTop: '8px' } },
+                  h('time', null, ago(latest.at, tr)),
+                  h('span', { className: 'he-kind' }, tr(`log.${latest.kind}`) || latest.kind),
+                  h('span', { className: 'he-text' }, latest.text || ''),
+                )
+              : null,
+          ),
+        ),
+        h('div', { className: 'he-card' },
+          ['hypnosis', 'paralysis', 'rewrite', 'heat'].map((key) => h(ModeCard, {
+            key,
+            modeKey: key,
+            mode: { ...modes[key], accent: ACCENT[key] },
+            tr,
+            onToggle,
+            onStrength,
+            busy,
+          })),
+        ),
+      )
+    }
+
+    const ACCENT = {
+      hypnosis: '#6fc3c9',
+      paralysis: '#9aa0a6',
+      rewrite: '#a98ad0',
+      heat: '#e0836c',
+    }
+
+    function Zones({ view, tr, selected, setSelected, onTouch, busy }) {
+      const zones = view?.zones || {}
+      const meta = view?.meta || {}
+      const list = meta.zones || []
+      const methods = meta.methods || []
+      const sel = selected && zones[selected] ? selected : null
+
+      return h('div', null,
+        h('div', { className: 'he-zones' },
+          list.map((zone) => {
+            const data = zones[zone.key] || { level: 0, ecstasy: 0, sensitivity: 0 }
+            return h('div', {
+              key: zone.key,
+              className: 'he-zone',
+              'data-sel': sel === zone.key ? 'true' : 'false',
+              onClick: () => setSelected(zone.key),
+            },
+              h('img', { src: artUrl(zone.icon), alt: '' }),
+              h('div', { style: { flex: 1, minWidth: 0 } },
+                h('div', { className: 'he-zn' }, `${zone.zh} · ${tr('zones.level')}.${data.level}`),
+                h('div', { className: 'he-zv' }, `${tr('zones.ecstasy')} ${data.ecstasy} · ${Math.round(data.sensitivity)}`),
+                h('div', { className: 'he-mini' }, h('i', { style: { width: `${data.sensitivity}%` } })),
+              ),
+            )
+          }),
+        ),
+        sel
+          ? h('div', { className: 'he-card', style: { marginTop: '14px' } },
+              h('div', { className: 'he-mode-name' }, `${tr('zones.method')} · ${(list.find((z) => z.key === sel) || {}).zh || sel}`),
+              h('div', { className: 'he-methods' },
+                methods.map((method) => h('button', {
+                  key: method.key,
+                  className: 'he-method',
+                  disabled: busy,
+                  onClick: () => onTouch(sel, method.key),
+                },
+                  h('img', { src: artUrl(method.icon), alt: '' }),
+                  h('span', null, method.zh),
+                )),
+              ),
+            )
+          : h('div', { className: 'he-empty' }, tr('zones.pick')),
+      )
+    }
+
+    function Logs({ view, tr }) {
+      const [filter, setFilter] = React.useState('all')
+      const logs = view?.logs || []
+      const kinds = ['all', 'apply', 'modeOn', 'modeOff', 'latch', 'levelUp', 'climax', 'passiveClimax', 'memorySeal', 'decay', 'manual']
+      const shown = filter === 'all' ? logs : logs.filter((log) => log.kind === filter)
+
+      return h('div', null,
+        h('div', { className: 'he-filters' },
+          kinds.map((kind) => h('button', {
+            key: kind,
+            className: 'he-btn',
+            'data-primary': filter === kind ? 'true' : 'false',
+            onClick: () => setFilter(kind),
+          }, kind === 'all' ? tr('logs.all') : (tr(`log.${kind}`) || kind))),
+        ),
+        shown.length === 0
+          ? h('div', { className: 'he-empty' }, tr('logs.empty'))
+          : h('div', { className: 'he-logs' },
+              shown.map((log) => h('div', { key: log.id, className: 'he-log' },
+                h('time', null, ago(log.at, tr)),
+                h('span', { className: 'he-kind' }, tr(`log.${log.kind}`) || log.kind),
+                h('span', { className: 'he-text' }, log.text || ''),
+              )),
+            ),
+      )
+    }
+
+    function Settings({ view, scope, tr, onSave, onScope, onReset, busy }) {
+      const settings = view?.settings || {}
+      const [persona, setPersona] = React.useState(settings.personaPreset || 'tsundere')
+      const [paren, setParen] = React.useState(settings.parenStyle || '（）')
+      const [parenMax, setParenMax] = React.useState(String(settings.parenMax ?? 2))
+      const [seal, setSeal] = React.useState(String(settings.sealMinutes ?? 30))
+      const [inject, setInject] = React.useState(settings.inject !== false)
+      const [bridgeMode, setBridgeMode] = React.useState(settings.bridge || 'off')
+      const [ws, setWs] = React.useState((scope?.scope?.workspaces || []).join('\n'))
+      const [sessions, setSessions] = React.useState((scope?.scope?.sessions || []).join('\n'))
+      const [stage, setStage] = React.useState(0)
+
+      React.useEffect(() => {
+        setPersona(settings.personaPreset || 'tsundere')
+        setParen(settings.parenStyle || '（）')
+        setParenMax(String(settings.parenMax ?? 2))
+        setSeal(String(settings.sealMinutes ?? 30))
+        setInject(settings.inject !== false)
+        setBridgeMode(settings.bridge || 'off')
+      }, [view?.updatedAt])
+
+      React.useEffect(() => {
+        setWs((scope?.scope?.workspaces || []).join('\n'))
+        setSessions((scope?.scope?.sessions || []).join('\n'))
+      }, [scope?.scope])
+
+      const personaOptions = Object.values(view?.meta?.personas || { tsundere: { key: 'tsundere', label: '傲娇' } })
+
+      return h('div', { className: 'he-form' },
+        h('div', { className: 'he-row' },
+          h('label', null, tr('settings.persona')),
+          h('select', { value: persona, onChange: (e) => setPersona(e.target.value) },
+            personaOptions.map((item) => h('option', { key: item.key, value: item.key }, item.label)),
+          ),
+        ),
+        h('div', { className: 'he-row' },
+          h('label', null, tr('settings.paren')),
+          h('select', { value: paren, onChange: (e) => setParen(e.target.value) },
+            ['（）', '【】', '**'].map((item) => h('option', { key: item, value: item }, item)),
+          ),
+        ),
+        h('div', { className: 'he-row' },
+          h('label', null, tr('settings.parenMax')),
+          h('input', { type: 'number', min: 1, max: 4, value: parenMax, onChange: (e) => setParenMax(e.target.value) }),
+        ),
+        h('div', { className: 'he-row' },
+          h('label', null, tr('settings.sealMinutes')),
+          h('input', { type: 'number', min: 0, max: 1440, value: seal, onChange: (e) => setSeal(e.target.value) }),
+        ),
+        h('div', { className: 'he-row' },
+          h('label', null, tr('settings.bridge')),
+          h('select', { value: bridgeMode, onChange: (e) => setBridgeMode(e.target.value) },
+            ['off', 'read', 'readwrite'].map((item) => h('option', { key: item, value: item }, tr(`bridge.${item}`))),
+          ),
+        ),
+        h('div', { className: 'he-inline' },
+          h('input', { type: 'checkbox', checked: inject, onChange: (e) => setInject(e.target.checked) }),
+          h('label', null, tr('settings.inject')),
+        ),
+        h('div', { className: 'he-row' },
+          h('label', null, tr('settings.workspaces')),
+          h('textarea', { value: ws, onChange: (e) => setWs(e.target.value) }),
+        ),
+        h('div', { className: 'he-row' },
+          h('label', null, tr('settings.sessions')),
+          h('textarea', { value: sessions, onChange: (e) => setSessions(e.target.value) }),
+        ),
+        h('div', { className: 'he-inline' },
+          h('button', {
+            className: 'he-btn',
+            'data-primary': 'true',
+            disabled: busy,
+            onClick: () => onSave({
+              personaPreset: persona,
+              parenStyle: paren,
+              parenMax: Number(parenMax),
+              sealMinutes: Number(seal),
+              inject,
+              bridge: bridgeMode,
+            }),
+          }, tr('settings.save')),
+          h('button', {
+            className: 'he-btn',
+            disabled: busy,
+            onClick: () => onScope({
+              workspaces: ws.split('\n').map((s) => s.trim()).filter(Boolean),
+              sessions: sessions.split('\n').map((s) => s.trim()).filter(Boolean),
+            }),
+          }, tr('settings.scope')),
+          h('button', {
+            className: 'he-btn',
+            'data-danger': stage === 1 ? 'true' : 'false',
+            disabled: busy,
+            onClick: () => {
+              if (stage === 0) { setStage(1); return }
+              setStage(0)
+              onReset()
+            },
+          }, stage === 0 ? tr('settings.reset') : tr('settings.resetConfirm')),
+        ),
+      )
+    }
+
+    function PanelPage({ t }) {
+      const tr = typeof t === 'function' ? t : (key) => zh[key] || key
+      const { view, setView, scope, error, flash, say, refresh, loadScope } = usePanel()
+      const [tab, setTab] = React.useState('overview')
+      const [selected, setSelected] = React.useState(null)
+      const [busy, setBusy] = React.useState(false)
+
+      const run = async (fn, message) => {
+        if (busy) return
+        setBusy(true)
+        try {
+          const res = await fn()
+          if (res?.ok && res.data?.ok !== false) {
+            if (res.data?.modes) setView(res.data)
+            if (message) say(message)
+            refresh()
+          } else if (res?.status === 403) {
+            say(tr('state.outOfScope'))
+            refresh()
+          } else if (res?.data?.error) {
+            say(res.data.error)
+          }
+        } catch {
+          say(tr('state.error'))
+        } finally {
+          setBusy(false)
+        }
+      }
+
+      const onToggle = (mode, on) => run(
+        () => post('/act', { kind: 'toggle', mode, on, strength: 2 }),
+        on ? tr('mode.on') : tr('mode.off'),
+      )
+      const onStrength = (mode, level) => run(
+        () => post('/act', { kind: 'toggle', mode, on: true, strength: level }),
+        `${tr(`mode.${mode}`)} +${level}`,
+      )
+      const onTouch = (zone, method) => run(
+        () => post('/act', { kind: 'touch', zone, method }),
+        `${zone} · ${method}`,
+      )
+      const onSave = (patch) => run(() => post('/settings', patch), tr('settings.saved'))
+      const onScope = (patch) => run(async () => {
+        const res = await post('/scope', patch)
+        await loadScope()
+        return res
+      }, tr('settings.saved'))
+      const onReset = () => run(() => post('/reset', { confirm: true }), tr('settings.reset'))
+
+      const tabBtn = (key, label) => h('button', {
+        key,
+        'data-on': tab === key ? 'true' : 'false',
+        onClick: () => setTab(key),
+      }, label)
+
+      const scopedOut = !view && !error
+
+      return h('div', { className: 'he-root' },
+        h('div', { className: 'he-bg', style: { backgroundImage: `url(${artUrl('tame_huku.png')})` } }),
+        h('div', { className: 'he-head' },
+          h('b', null, tr('panel.title')),
+          h('span', null, tr('panel.subtitle')),
+        ),
+        h('div', { className: 'he-nav' },
+          tabBtn('overview', tr('tab.overview')),
+          tabBtn('zones', tr('tab.zones')),
+          tabBtn('logs', tr('tab.logs')),
+          tabBtn('settings', tr('tab.settings')),
+        ),
+        h('div', { className: 'he-body' },
+          error
+            ? h('div', { className: 'he-empty' }, h('b', null, tr('state.error')))
+            : scopedOut
+              ? h('div', { className: 'he-empty' },
+                  h('b', null, tr('state.outOfScope')),
+                  h('span', null, tr('state.outOfScopeHint')),
+                )
+              : null,
+          view && tab === 'overview'
+            ? h(Overview, { view, tr, onToggle, onStrength, onZone: (key) => { setSelected(key); setTab('zones') }, busy })
+            : null,
+          view && tab === 'zones'
+            ? h(Zones, { view, tr, selected, setSelected, onTouch, busy })
+            : null,
+          view && tab === 'logs' ? h(Logs, { view, tr }) : null,
+          view && tab === 'settings'
+            ? h(Settings, { view, scope, tr, onSave, onScope, onReset, busy })
+            : null,
+        ),
+        h('div', { className: 'he-flash', 'data-on': flash ? 'true' : 'false' }, flash),
+        h('style', null, CSS),
+      )
+    }
+
+    function EntryIcon({ t }) {
+      const tr = typeof t === 'function' ? t : (key) => zh[key] || key
+      const { view } = usePanel()
+      const active = view ? ['hypnosis', 'paralysis', 'rewrite', 'heat'].filter((k) => view.modes?.[k]?.on).length : 0
+      return h('div', { className: 'he-side', 'data-on': active > 0 ? 'true' : 'false', title: tr('sidebar.label') },
+        h('div', { className: 'he-ring' }, String(active)),
+        h('span', null, tr('sidebar.label')),
+      )
+    }
+
+    return {
+      inject: ['slots', 'locale'],
+      apply(ctx) {
+        ctx.effect(() => ctx.locale.register(NS, { zh, en }))
+        const disposers = []
+        const mount = () => {
+          if (disposers.length) return
+          try {
+            const a = ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register({
+              name: 'conversation.composer.dock',
+              id: 'hypno-edu-strip',
+              order: 30,
+              locale: NS,
+            }, EntryIcon))
+            if (typeof a === 'function') disposers.push(a)
+          } catch {}
+          try {
+            const b = ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: 'hypno-edu' }, PanelPage))
+            if (typeof b === 'function') disposers.push(b)
+          } catch {}
+          try {
+            const c = ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
+              name: 'sidebar.panellist',
+              id: 'hypno-edu',
+              order: 40,
+              locale: NS,
+            }, EntryIcon))
+            if (typeof c === 'function') disposers.push(c)
+          } catch {}
+        }
+        mount()
+        ctx.effect(() => () => {
+          for (const dispose of disposers) {
+            try { dispose() } catch {}
+          }
+          disposers.length = 0
+        })
+      },
+    }
+  },
+})

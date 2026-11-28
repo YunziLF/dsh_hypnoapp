@@ -1,0 +1,537 @@
+/**
+ * dsh-hypno-edu · Host 半
+ *
+ * 职责：
+ *  1. 维护按 target 分区的状态（工作区或会话各一份档案）；
+ *  2. 把「当前模式」注入系统提示词（作用域不命中或没动过就返回空串）；
+ *  3. 通过 /api/hypno-edu/* 给面板提供数据与操作；
+ *  4. 可选地读/写 dsh-emotion-engine 的激素（纯 HTTP，可完全关闭）。
+ */
+import { readFileSync, writeFileSync, renameSync, mkdirSync, readdirSync, existsSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join, dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+import {
+  DEFAULT_SETTINGS, createState, hydrate, advance, viewOf,
+  toggleMode, touchZone, obey, resetState, applySettings, maybePassiveClimax,
+} from './lib/state.js'
+import { promptOf, isEmpty } from './lib/prompt.js'
+import {
+  readScope, agentInScope, scopePayload, writeScope, normalize, SCOPE_FILE,
+} from './lib/scope.js'
+import * as bridge from './lib/bridge.js'
+import { MODES, MODE_KEYS } from './lib/modes.js'
+import { ZONES, ZONE_MAP, ZONE_KEYS, METHODS, METHOD_LIST, CLIMAX_TYPES, CLIMAX_LABELS } from './lib/zones.js'
+import { PERSONA_PRESETS } from './lib/persona.js'
+
+const HERE = dirname(fileURLToPath(import.meta.url))
+const ASSETS_DIR = join(HERE, 'assets')
+
+const HOME = process.env.DSH_HOME || join(homedir(), '.dsh')
+const DATA_DIR = join(HOME, 'hypno-edu')
+const STATE_FILE = join(DATA_DIR, 'state.json')
+
+const API_ROOT = '/api/hypno-edu'
+const TICK_MS = 5000
+const FLUSH_MS = 2000
+const SAVE_INTERVAL_MS = 2000
+
+/* ------------------------------------------------------------------ 存储 */
+
+let store = { version: 1, profiles: {}, defaultTarget: null }
+let dirty = false
+let lastSaveAt = 0
+let queue = Promise.resolve()
+
+function loadStore() {
+  try {
+    const raw = JSON.parse(readFileSync(STATE_FILE, 'utf8').replace(/^\uFEFF/, ''))
+    store = {
+      version: 1,
+      profiles: raw?.profiles && typeof raw.profiles === 'object' ? raw.profiles : {},
+      defaultTarget: raw?.defaultTarget || null,
+    }
+  } catch {
+    store = { version: 1, profiles: {}, defaultTarget: null }
+  }
+  return store
+}
+
+function writeStore() {
+  mkdirSync(DATA_DIR, { recursive: true })
+  const tmp = `${STATE_FILE}.tmp`
+  writeFileSync(tmp, `${JSON.stringify(store, null, 2)}\n`, 'utf8')
+  renameSync(tmp, STATE_FILE)
+  lastSaveAt = Date.now()
+  dirty = false
+}
+
+function flush() {
+  if (!dirty) return
+  try { writeStore() } catch { dirty = true }
+}
+
+/** 所有「读-改-写」都排进同一个队列，避免两个入口互相覆盖。 */
+function withStore(fn) {
+  const run = queue.then(() => fn())
+  queue = run.catch(() => {})
+  return run
+}
+
+const keyOf = ({ dir, sessionId }) => {
+  const scope = readScope()
+  if (sessionId && (scope.sessions || []).includes(sessionId)) return `session:${sessionId}`
+  return `ws:${normalize(dir)}`
+}
+
+function profileFor(key, now = Date.now()) {
+  if (!store.profiles[key] || typeof store.profiles[key] !== 'object') {
+    store.profiles[key] = createState(now)
+    dirty = true
+  }
+  return store.profiles[key]
+}
+
+/* ------------------------------------------------------------------ 上下文 */
+
+function directoryOf(ctx, session) {
+  const id = session && typeof session === 'object' ? (session.id ?? session.sessionId) : session
+  if (id == null) return ''
+  try {
+    const cwd = ctx.get('sessions')?.get?.(id)?.header?.cwd
+    if (typeof cwd === 'string' && cwd) return cwd
+  } catch {}
+  try {
+    const value = ctx.get('sessionProjections')?.stateOf?.(id, 'workingDirectory')
+    if (typeof value === 'string' && value) return value
+  } catch {}
+  try {
+    const value = ctx.get('workingDirectory')?.get?.(id)
+    if (typeof value === 'string' && value) return value
+  } catch {}
+  return ''
+}
+
+function agentTargetOf(ctx, agent) {
+  const session = agent?.session
+  const sessionId = session?.header?.id ?? session?.id ?? agent?.id ?? ''
+  return { dir: directoryOf(ctx, session), sessionId: String(sessionId || '') }
+}
+
+/* ------------------------------------------------------------------ HTTP 工具 */
+
+function sendJson(res, status, payload) {
+  const body = JSON.stringify(payload)
+  res.writeHead(status, {
+    'content-type': 'application/json; charset=utf-8',
+    'cache-control': 'no-store',
+    'x-content-type-options': 'nosniff',
+    'content-length': String(Buffer.byteLength(body)),
+  })
+  res.end(body)
+}
+
+function sendText(res, status, text) {
+  res.writeHead(status, {
+    'content-type': 'text/plain; charset=utf-8',
+    'cache-control': 'no-store',
+    'x-content-type-options': 'nosniff',
+  })
+  res.end(text)
+}
+
+function isLoopback(req) {
+  const remote = String(req.socket?.remoteAddress || '')
+  return !remote || remote === '::1' || remote === '127.0.0.1' || remote === '::ffff:127.0.0.1'
+}
+
+function readBody(req, limit = 64 * 1024) {
+  return new Promise((resolve) => {
+    let size = 0
+    const chunks = []
+    req.on('data', (chunk) => {
+      size += chunk.length
+      if (size > limit) { req.destroy(); resolve(null); return }
+      chunks.push(chunk)
+    })
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')))
+    req.on('error', () => resolve(null))
+  })
+}
+
+async function readJson(req) {
+  const text = await readBody(req)
+  if (text === null) return undefined
+  if (!text) return {}
+  try {
+    const parsed = JSON.parse(text)
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}
+  } catch {
+    return undefined
+  }
+}
+
+/** 从 query 解析目标 + 作用域校验。 */
+function resolveTarget(req) {
+  let url
+  try { url = new URL(req.url || '/', 'http://127.0.0.1') } catch { return null }
+  const cwd = url.searchParams.get('cwd') || ''
+  const sessionId = url.searchParams.get('session') || ''
+  const scope = readScope()
+  const scoped = agentInScope({ dir: cwd, sessionId }, scope)
+  return { url, cwd, sessionId, scope, scoped, key: scoped ? keyOf({ dir: cwd, sessionId }) : null }
+}
+
+let assetNames = null
+function listAssets() {
+  if (assetNames) return assetNames
+  try {
+    assetNames = new Set(readdirSync(ASSETS_DIR))
+  } catch {
+    assetNames = new Set()
+  }
+  return assetNames
+}
+
+/* ------------------------------------------------------------------ 插件 */
+
+export function apply(ctx) {
+  loadStore()
+  bridge.configure(ctx)
+  let stopped = false
+  const perAgent = new Map()
+
+  /* ---------------- 提示词 ---------------- */
+
+  const promptForAgent = (agent) => {
+    try {
+      const target = agentTargetOf(ctx, agent)
+      const scope = readScope()
+      if (!agentInScope(target, scope)) return ''
+      const key = keyOf(target)
+      const profile = store.profiles[key]
+      if (!profile) return ''
+      return promptOf(profile, Date.now())
+    } catch {
+      return ''
+    }
+  }
+
+  // 主路径：每个 agent 一份，精确到会话
+  ctx.on('agent/created', ({ agent }) => {
+    if (!agent?.ctx?.systemPrompt) return undefined
+    const id = String(agent.id ?? '')
+    const off = agent.ctx.systemPrompt.context({
+      name: 'hypno-edu',
+      order: 59,
+      text: () => (stopped ? '' : promptForAgent(agent)),
+      interpolate: false,
+    })
+    perAgent.set(id, true)
+    return () => {
+      perAgent.delete(id)
+      try { off() } catch {}
+    }
+  })
+
+  // 兜底：agent/created 没覆盖到的会话（老版本或已存在的 agent）
+  ctx.effect(() => ctx.systemPrompt.context({
+    name: 'hypno-edu-global',
+    order: 60,
+    text: () => {
+      if (stopped || perAgent.size > 0) return ''
+      try {
+        const scope = readScope()
+        const wd = ctx.get('workingDirectory')
+        const dir = wd?.current?.() || wd?.get?.() || ''
+        if (!dir) return ''
+        if (!agentInScope({ dir, sessionId: '' }, scope)) return ''
+        const profile = store.profiles[keyOf({ dir, sessionId: '' })]
+        if (!profile) return ''
+        return promptOf(profile, Date.now())
+      } catch {
+        return ''
+      }
+    },
+    interpolate: false,
+  }))
+
+  /* ---------------- 事件 ---------------- */
+
+  // 收到指向她的消息：被动高潮只在这里抽一次（用消息时间戳做种子，同一件事不重抽）
+  ctx.on('agent/inbox/inserted', (payload) => {
+    try {
+      if (stopped) return
+      const agent = payload?.agent || payload?.message?.agent
+      const message = payload?.message
+      const target = agent ? agentTargetOf(ctx, agent) : { dir: '', sessionId: '' }
+      const scope = readScope()
+      if (!agentInScope(target, scope)) return
+      const key = keyOf(target)
+      const profile = store.profiles[key]
+      if (!profile) return
+      const now = Date.now()
+      advance(profile, now)
+      const seed = `${key}:${message?.id ?? message?.at ?? now}:${profile.modes.hypnosis.progress}`
+      if (maybePassiveClimax(profile, now, seed)) dirty = true
+    } catch {
+      /* 情绪系统永远不该让一次对话失败 */
+    }
+  })
+
+  /* ---------------- 定时推进 ---------------- */
+
+  ctx.effect(() => {
+    let lastPersistAt = 0
+    const ticker = setInterval(() => {
+      if (stopped) return
+      const now = Date.now()
+      try {
+        for (const key of Object.keys(store.profiles)) {
+          advance(store.profiles[key], now)
+        }
+        // 不因为纯粹的 tick 就写盘：一分钟落一次即可
+        if (now - lastPersistAt >= 60_000) {
+          lastPersistAt = now
+          dirty = true
+        }
+      } catch {}
+    }, TICK_MS)
+    const flusher = setInterval(() => {
+      if (stopped) return
+      if (dirty && Date.now() - lastSaveAt >= SAVE_INTERVAL_MS) {
+        try { writeStore() } catch { dirty = true }
+      }
+    }, FLUSH_MS)
+    return () => {
+      clearInterval(ticker)
+      clearInterval(flusher)
+      try { flush() } catch {}
+    }
+  })
+
+  /* ---------------- 路由 ---------------- */
+
+  const routes = [
+    {
+      kind: 'exact',
+      path: `${API_ROOT}/scope`,
+      handler: async (req, res) => {
+        if (!isLoopback(req)) return sendJson(res, 403, { ok: false, error: 'loopback only' })
+        if (req.method === 'POST') {
+          const body = await readJson(req)
+          if (body === undefined) return sendJson(res, 400, { ok: false, error: 'bad-json' })
+          const result = writeScope(body)
+          return sendJson(res, result.ok ? 200 : 500, result)
+        }
+        if (req.method !== 'GET') return sendJson(res, 405, { ok: false, error: 'method-not-allowed' })
+        const target = resolveTarget(req)
+        sendJson(res, 200, { ok: true, scoped: !!target?.scoped, scope: scopePayload(), scopeFile: SCOPE_FILE })
+      },
+    },
+    {
+      kind: 'exact',
+      path: `${API_ROOT}/state`,
+      handler: (req, res) => {
+        if (!isLoopback(req)) return sendJson(res, 403, { ok: false, error: 'loopback only' })
+        if (req.method !== 'GET') return sendJson(res, 405, { ok: false, error: 'method-not-allowed' })
+        const target = resolveTarget(req)
+        if (!target) return sendJson(res, 400, { ok: false, error: 'bad-url' })
+        if (!target.scoped) return sendJson(res, 403, { ok: false, error: 'out-of-scope' })
+        const key = target.key
+        const profile = profileFor(key)
+        const view = viewOf(profile, Date.now())
+        dirty = true
+        sendJson(res, 200, {
+          ...view,
+          scoped: true,
+          target: { key, cwd: target.cwd, sessionId: target.sessionId },
+          meta: { zones: ZONES, methods: METHOD_LIST, modes: MODES, climaxLabels: CLIMAX_LABELS, personas: PERSONA_PRESETS },
+        })
+      },
+    },
+    {
+      kind: 'exact',
+      path: `${API_ROOT}/act`,
+      handler: async (req, res) => {
+        if (!isLoopback(req)) return sendJson(res, 403, { ok: false, error: 'loopback only' })
+        if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'method-not-allowed' })
+        const target = resolveTarget(req)
+        if (!target?.scoped) return sendJson(res, 403, { ok: false, error: 'out-of-scope' })
+        const body = await readJson(req)
+        if (body === undefined) return sendJson(res, 400, { ok: false, error: 'bad-json' })
+
+        const key = target.key
+        const now = Date.now()
+        const result = await withStore(async () => {
+          const profile = profileFor(key, now)
+          advance(profile, now)
+          let outcome = { ok: true }
+          if (body.kind === 'toggle') {
+            if (!MODE_KEYS.includes(body.mode)) return { status: 400, body: { ok: false, error: 'unknown-mode' } }
+            outcome = toggleMode(profile, now, body.mode, body.on !== false)
+            if (body.mode === 'hypnosis' && body.on === false) {
+              bridge.pushEvent(profile.settings, 'hypnosisLatched', {}).catch(() => {})
+            } else if (body.mode === 'hypnosis' && body.on) {
+              strengthBump(profile, now, 'hypnosis', body.strength)
+            } else if (body.on !== false) {
+              strengthBump(profile, now, body.mode, body.strength)
+            }
+          } else if (body.kind === 'touch') {
+            if (!ZONE_MAP[body.zone]) return { status: 400, body: { ok: false, error: 'unknown-zone' } }
+            if (!METHODS[body.method]) return { status: 400, body: { ok: false, error: 'unknown-method' } }
+            outcome = touchZone(profile, now, body.zone, body.method)
+            if (profile.modes.paralysis.on) bridge.pushEvent(profile.settings, 'paralysisTouch', {}).catch(() => {})
+          } else if (body.kind === 'obey') {
+            outcome = obey(profile, now, body.command)
+          } else {
+            return { status: 400, body: { ok: false, error: 'unknown-kind' } }
+          }
+          dirty = true
+          return { status: 200, body: { ...viewOf(profile, now), result: outcome, scoped: true } }
+        })
+
+        sendJson(res, result.status, result.body)
+      },
+    },
+    {
+      kind: 'exact',
+      path: `${API_ROOT}/settings`,
+      handler: async (req, res) => {
+        if (!isLoopback(req)) return sendJson(res, 403, { ok: false, error: 'loopback only' })
+        if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'method-not-allowed' })
+        const target = resolveTarget(req)
+        if (!target?.scoped) return sendJson(res, 403, { ok: false, error: 'out-of-scope' })
+        const body = await readJson(req)
+        if (body === undefined) return sendJson(res, 400, { ok: false, error: 'bad-json' })
+        const now = Date.now()
+        const result = await withStore(async () => {
+          const profile = profileFor(target.key, now)
+          const applied = applySettings(profile, body)
+          dirty = true
+          return { ...viewOf(profile, now), rejected: applied.rejected }
+        })
+        sendJson(res, 200, result)
+      },
+    },
+    {
+      kind: 'exact',
+      path: `${API_ROOT}/reset`,
+      handler: async (req, res) => {
+        if (!isLoopback(req)) return sendJson(res, 403, { ok: false, error: 'loopback only' })
+        if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'method-not-allowed' })
+        const target = resolveTarget(req)
+        if (!target?.scoped) return sendJson(res, 403, { ok: false, error: 'out-of-scope' })
+        const now = Date.now()
+        const view = await withStore(async () => {
+          const profile = profileFor(target.key, now)
+          resetState(profile, now)
+          dirty = true
+          return viewOf(profile, now)
+        })
+        sendJson(res, 200, view)
+      },
+    },
+    {
+      kind: 'exact',
+      path: `${API_ROOT}/bridge`,
+      handler: async (req, res) => {
+        if (!isLoopback(req)) return sendJson(res, 403, { ok: false, error: 'loopback only' })
+        const target = resolveTarget(req)
+        if (!target?.scoped) return sendJson(res, 403, { ok: false, error: 'out-of-scope' })
+        const profile = store.profiles[target.key]
+        const settings = profile?.settings || { ...DEFAULT_SETTINGS }
+        await bridge.readHormones(settings)
+        sendJson(res, 200, bridge.status(settings))
+      },
+    },
+    {
+      kind: 'exact',
+      path: `${API_ROOT}/art`,
+      handler: (req, res) => {
+        if (!isLoopback(req)) return sendText(res, 403, 'loopback only')
+        const target = resolveTarget(req)
+        if (!target?.scoped) return sendText(res, 404, 'out-of-scope')
+        const name = target.url.searchParams.get('name') || ''
+        if (!name || !listAssets().has(name)) return sendText(res, 404, 'not-found')
+        try {
+          const data = readFileSync(join(ASSETS_DIR, name))
+          res.writeHead(200, {
+            'content-type': name.endsWith('.png') ? 'image/png' : 'application/octet-stream',
+            'cache-control': 'public, max-age=300',
+            'content-length': String(data.length),
+          })
+          res.end(req.method === 'HEAD' ? undefined : data)
+        } catch {
+          sendText(res, 404, 'not-found')
+        }
+      },
+    },
+  ]
+
+  let routeDispose = null
+  const attachRoutes = () => {
+    if (routeDispose) return
+    let webServer
+    try { webServer = ctx.get('webServer') } catch { webServer = undefined }
+    if (!webServer || typeof webServer.register !== 'function') return
+    try {
+      const disposers = routes.map((route) => webServer.register(route))
+      routeDispose = () => {
+        for (const dispose of disposers) {
+          try { dispose() } catch {}
+        }
+      }
+    } catch {}
+  }
+
+  attachRoutes()
+  try {
+    ctx.inject(['webServer'], () => attachRoutes())
+  } catch {
+    ctx.effect(() => {
+      const timer = setInterval(() => {
+        attachRoutes()
+        if (routeDispose) clearInterval(timer)
+      }, 2000)
+      return () => clearInterval(timer)
+    })
+  }
+  ctx.effect(() => () => {
+    stopped = true
+    if (routeDispose) {
+      try { routeDispose() } catch {}
+    }
+  })
+
+  /* ---------------- 页面注入 ---------------- */
+
+  ctx.on('webserver/index-inject', (table) => {
+    if (!Array.isArray(table)) return
+    try {
+      const origin = ctx.get('webServer')?.getOrigin?.() || ''
+      const tokenized = origin ? ctx.get('connection')?.authenticatedUrl?.(origin + API_ROOT) : ''
+      const query = tokenized ? new URL(tokenized).search : ''
+      table.push({
+        kind: 'script',
+        placement: 'head',
+        text: `window.__DSH_HYPNO_EDU__=${JSON.stringify({ v: 1, base: API_ROOT, query, scope: scopePayload() })};`,
+      })
+    } catch {}
+  })
+}
+
+/* ------------------------------------------------------------------ 小工具 */
+
+/** 按钮的强度缩放：base × (0.5 + (strength-1) × 0.25)。 */
+function strengthBump(profile, now, modeKey, strength) {
+  const mode = profile.modes[modeKey]
+  const def = MODES[modeKey]
+  if (!mode || !def) return
+  const raw = Number(strength)
+  const level = Number.isFinite(raw) ? Math.max(1, Math.min(5, Math.round(raw))) : 2
+  const scale = 0.5 + (level - 1) * 0.25
+  mode.progress = Math.min(100, mode.progress + def.base * scale)
+  if (modeKey === 'heat' && mode.progress >= 100) mode.permanent = true
+}
