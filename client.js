@@ -78,6 +78,10 @@ window.__ModuleLoader__.load({
       'bridge.readwrite': '读写',
       'state.outOfScope': '这个工作区/会话不在生效范围内',
       'state.outOfScopeHint': '到「设置 → 生效范围」把当前工作区加进去',
+      'state.addCurrent': '把当前工作区加进去',
+      'state.added': '已加入生效范围',
+      'state.noCurrent': '还没读到当前工作区：先在 DSH 里发一条消息',
+      'settings.embedHint': '四个模式、十二处敏感带，以及它们怎么影响对话',
       'state.empty': '还没有任何状态',
       'state.emptyHint': '施加一个模式，或去「部位」点一下',
       'state.error': '读不到状态',
@@ -169,6 +173,10 @@ window.__ModuleLoader__.load({
       'bridge.readwrite': 'read/write',
       'state.outOfScope': 'This workspace/session is out of scope',
       'state.outOfScopeHint': 'Add it under Settings → Scope',
+      'state.addCurrent': 'Add this workspace',
+      'state.added': 'added to scope',
+      'state.noCurrent': 'No current workspace yet - send a message in DSH first',
+      'settings.embedHint': 'Four modes, twelve zones, and how they bend the conversation',
       'state.empty': 'No state yet',
       'state.emptyHint': 'Apply a mode, or touch a zone',
       'state.error': 'Cannot read state',
@@ -340,6 +348,11 @@ window.__ModuleLoader__.load({
       background:rgba(111,195,201,.18);border:1px solid rgba(111,195,201,.4);
       color:#cdeff2;font-size:12px;opacity:0;transition:opacity .2s ease;pointer-events:none}
     .he-flash[data-on="true"]{opacity:1}
+    .he-embed{position:relative;background:transparent;color:#e6e8ec;font-size:13px;line-height:1.6;
+      padding:2px 0 8px}
+    .he-embed-head{display:flex;align-items:baseline;gap:10px;margin-bottom:12px}
+    .he-embed-head b{font-size:14px}
+    .he-embed-head span{color:#8b929e;font-size:11px}
     .he-strip{display:flex;align-items:center;gap:6px;padding:2px 8px;font-size:11px;color:#8b929e;
       border-radius:6px;background:rgba(255,255,255,.03)}
     .he-strip-dot{width:6px;height:6px;border-radius:50%;background:#5c626d;flex:none}
@@ -819,15 +832,12 @@ window.__ModuleLoader__.load({
       )
     }
 
-    function PanelPage({ t }) {
-      const tr = typeof t === 'function' ? t : (key) => zh[key] || key
-      const { view, setView, scope, targets, error, flash, say, refresh, loadScope, loadTargets } = usePanel()
-      const [tab, setTab] = React.useState('overview')
-      const [selected, setSelected] = React.useState(null)
+    /** 面板和设置页共用的一套动作。 */
+    function useActions({ tr, setView, say, refresh, loadScope, loadTargets }) {
       const [busy, setBusy] = React.useState(false)
 
-      const run = async (fn, message) => {
-        if (busy) return
+      const run = React.useCallback(async (fn, message) => {
+        if (busy) return null
         setBusy(true)
         try {
           const res = await fn()
@@ -842,13 +852,17 @@ window.__ModuleLoader__.load({
             say(res.data.hint)
           } else if (res?.data?.error) {
             say(res.data.error)
+          } else {
+            say(tr('state.error'))
           }
+          return res
         } catch {
           say(tr('state.error'))
+          return null
         } finally {
           setBusy(false)
         }
-      }
+      }, [busy, tr, setView, say, refresh])
 
       const onToggle = (mode, on) => run(
         () => post('/act', { kind: 'toggle', mode, on, strength: 2 }),
@@ -870,6 +884,36 @@ window.__ModuleLoader__.load({
         return res
       }, tr('settings.saved'))
       const onReset = () => run(() => post('/reset', { confirm: true }), tr('settings.reset'))
+
+      /** 把「当前对话」一键加进名单，保留已有条目。 */
+      const addCurrent = (targets) => run(async () => {
+        const cwd = targets?.current?.cwd
+        if (!cwd) return { ok: false, data: { hint: tr('state.noCurrent') } }
+        const scope = targets?.scope || {}
+        const existing = scope.workspaces || []
+        const next = existing.some((item) => item === cwd) ? existing : [...existing, cwd]
+        const res = await post('/scope', {
+          workspaces: next,
+          sessions: scope.sessions || [],
+          enabled: true,
+          mode: scope.mode || 'any',
+        })
+        await loadScope()
+        await loadTargets()
+        return res
+      }, tr('state.added'))
+
+      return { busy, run, onToggle, onStrength, onTouch, onSave, onScope, onReset, addCurrent }
+    }
+
+    function PanelPage({ t }) {
+      const tr = typeof t === 'function' ? t : (key) => zh[key] || key
+      const { view, setView, scope, targets, error, flash, say, refresh, loadScope, loadTargets } = usePanel()
+      const [tab, setTab] = React.useState('overview')
+      const [selected, setSelected] = React.useState(null)
+      const { busy, onToggle, onStrength, onTouch, onSave, onScope, onReset, addCurrent } = useActions({
+        tr, setView, say, refresh, loadScope, loadTargets,
+      })
 
       const tabBtn = (key, label) => h('button', {
         key,
@@ -898,6 +942,14 @@ window.__ModuleLoader__.load({
               ? h('div', { className: 'he-empty' },
                   h('b', null, tr('state.outOfScope')),
                   h('span', null, tr('state.outOfScopeHint')),
+                  h('div', { style: { marginTop: '12px' } },
+                    h('button', {
+                      className: 'he-btn',
+                      'data-primary': 'true',
+                      disabled: busy || !targets?.current?.cwd,
+                      onClick: () => addCurrent(targets),
+                    }, tr('state.addCurrent')),
+                  ),
                 )
               : null,
           view && tab === 'overview'
@@ -907,10 +959,26 @@ window.__ModuleLoader__.load({
             ? h(Zones, { view, tr, selected, setSelected, onTouch, busy })
             : null,
           view && tab === 'logs' ? h(Logs, { view, tr }) : null,
-          view && tab === 'settings'
+          tab === 'settings'
             ? h(Settings, { view, scope, targets, tr, onSave, onScope, onReset, busy })
             : null,
         ),
+        h('div', { className: 'he-flash', 'data-on': flash ? 'true' : 'false' }, flash),
+        h('style', null, CSS),
+      )
+    }
+
+    /** 设置页里的入口：只放设置项，不摆立绘。 */
+    function SettingsSection({ t }) {
+      const tr = typeof t === 'function' ? t : (key) => zh[key] || key
+      const { view, setView, scope, targets, flash, say, refresh, loadScope, loadTargets } = usePanel()
+      const { busy, onSave, onScope, onReset } = useActions({ tr, setView, say, refresh, loadScope, loadTargets })
+      return h('div', { className: 'he-embed' },
+        h('div', { className: 'he-embed-head' },
+          h('b', null, tr('panel.title')),
+          h('span', null, tr('settings.embedHint')),
+        ),
+        h(Settings, { view, scope, targets, tr, onSave, onScope, onReset, busy }),
         h('div', { className: 'he-flash', 'data-on': flash ? 'true' : 'false' }, flash),
         h('style', null, CSS),
       )
@@ -982,6 +1050,15 @@ window.__ModuleLoader__.load({
               id: 'hypno-edu-strip',
               order: 30,
             }, DockStrip)))
+          } catch {}
+          // 设置页里的入口
+          try {
+            add(ctx.slots.inject('settings.section', () => ctx.slots.register({
+              name: 'settings.section',
+              id: 'hypno-edu',
+              order: 27,
+              label: () => '催眠教育',
+            }, SettingsSection)))
           } catch {}
         }
         mount()

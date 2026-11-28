@@ -55,6 +55,20 @@ function rememberActive(target) {
   if (target.dir || target.sessionId) lastActive.at = Date.now()
 }
 
+/**
+ * 当前该按哪个目录判定。还没任何 agent 活动过（例如刚重启就点开面板）时，
+ * 退到会话目录里最近活跃的那个工作区——总比一律 403 强。
+ */
+function currentDir() {
+  if (lastActive.dir) return lastActive.dir
+  try {
+    const { workspaces } = listTargets(HOME)
+    return workspaces[0]?.path || ''
+  } catch {
+    return ''
+  }
+}
+
 /* ------------------------------------------------------------------ 存储 */
 
 let store = { version: 1, profiles: {}, defaultTarget: null }
@@ -194,7 +208,7 @@ async function readJson(req) {
 function resolveTarget(req) {
   let url
   try { url = new URL(req.url || '/', 'http://127.0.0.1') } catch { return null }
-  const cwd = url.searchParams.get('cwd') || lastActive.dir || ''
+  const cwd = url.searchParams.get('cwd') || currentDir() || ''
   const sessionId = url.searchParams.get('session') || (cwd ? '' : lastActive.sessionId) || ''
   const scope = readScope()
   const scoped = agentInScope({ dir: cwd, sessionId }, scope)
