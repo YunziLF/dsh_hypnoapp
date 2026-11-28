@@ -5,7 +5,7 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const NS = 'dsh-hypno-edu'
-    const API = '/api/hypno-edu'
+    const API = '/dsh-hypno-api'
     const POLL_MS = 2500
 
     /* ------------------------------------------------------------ 文案 */

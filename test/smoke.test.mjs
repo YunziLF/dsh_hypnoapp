@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 冒烟测试：不启动 DSH，用 mock ctx 跑一遍 apply()，
  * 验证 context 注册、路由注册、HTTP 契约、作用域判定。
  */
@@ -113,9 +113,9 @@ test('apply：注册兜底 context 与全部路由', async () => {
     assert.equal(env.routes.length, 8, `路由数量 ${env.routes.length}`)
     const paths = env.routes.map((route) => route.path)
     for (const path of [
-      '/api/hypno-edu/state', '/api/hypno-edu/act', '/api/hypno-edu/settings',
-      '/api/hypno-edu/scope', '/api/hypno-edu/reset', '/api/hypno-edu/bridge',
-      '/api/hypno-edu/art', '/api/hypno-edu/targets',
+      '/dsh-hypno-api/state', '/dsh-hypno-api/act', '/dsh-hypno-api/settings',
+      '/dsh-hypno-api/scope', '/dsh-hypno-api/reset', '/dsh-hypno-api/bridge',
+      '/dsh-hypno-api/art', '/dsh-hypno-api/targets',
     ]) {
       assert.ok(paths.includes(path), `缺少 ${path}`)
     }
@@ -130,12 +130,12 @@ test('HTTP：越界工作区一律 403', async () => {
   await withEnv(async (env) => {
     const state = env.routes.find((route) => route.path.endsWith('/state'))
     const res = makeRes()
-    await state.handler(makeReq('GET', '/api/hypno-edu/state?cwd=' + encodeURIComponent('D:\\别的目录')), res)
+    await state.handler(makeReq('GET', '/dsh-hypno-api/state?cwd=' + encodeURIComponent('D:\\别的目录')), res)
     assert.equal(res.statusCode, 403)
 
     const scopeRoute = env.routes.find((route) => route.path.endsWith('/scope'))
     const res2 = makeRes()
-    await scopeRoute.handler(makeReq('GET', '/api/hypno-edu/scope'), res2)
+    await scopeRoute.handler(makeReq('GET', '/dsh-hypno-api/scope'), res2)
     assert.equal(res2.statusCode, 200)
     assert.equal(JSON.parse(res2.body).scoped, false)
   })
@@ -145,7 +145,7 @@ test('HTTP：命中工作区能读状态、能开关模式', async () => {
   await withEnv(async (env) => {
     const stateRoute = env.routes.find((route) => route.path.endsWith('/state'))
     const read = makeRes()
-    await stateRoute.handler(makeReq('GET', `/api/hypno-edu/state${url}`), read)
+    await stateRoute.handler(makeReq('GET', `/dsh-hypno-api/state${url}`), read)
     assert.equal(read.statusCode, 200)
     const view = JSON.parse(read.body)
     assert.equal(view.ok, true)
@@ -155,7 +155,7 @@ test('HTTP：命中工作区能读状态、能开关模式', async () => {
 
     const act = env.routes.find((route) => route.path.endsWith('/act'))
     const write = makeRes()
-    await act.handler(makeReq('POST', `/api/hypno-edu/act${url}`, { kind: 'toggle', mode: 'hypnosis', on: true, strength: 3 }), write)
+    await act.handler(makeReq('POST', `/dsh-hypno-api/act${url}`, { kind: 'toggle', mode: 'hypnosis', on: true, strength: 3 }), write)
     assert.equal(write.statusCode, 200)
     const after = JSON.parse(write.body)
     assert.equal(after.modes.hypnosis.on, true)
@@ -168,7 +168,7 @@ test('HTTP：/targets 列出可选的会话目录', async () => {
   await withEnv(async (env) => {
     const targets = env.routes.find((route) => route.path.endsWith('/targets'))
     const res = makeRes()
-    await targets.handler(makeReq('GET', '/api/hypno-edu/targets'), res)
+    await targets.handler(makeReq('GET', '/dsh-hypno-api/targets'), res)
     assert.equal(res.statusCode, 200)
     const body = JSON.parse(res.body)
     assert.equal(body.ok, true)
@@ -201,7 +201,7 @@ test('HTTP：未知 mode / zone / method / kind 都是 400', async () => {
       { kind: 'nope' },
     ]) {
       const res = makeRes()
-      await act.handler(makeReq('POST', `/api/hypno-edu/act${url}`, body), res)
+      await act.handler(makeReq('POST', `/dsh-hypno-api/act${url}`, body), res)
       assert.equal(res.statusCode, 400, JSON.stringify(body))
     }
   })
@@ -211,11 +211,11 @@ test('HTTP：部位刺激与高潮链路', async () => {
   await withEnv(async (env) => {
     const act = env.routes.find((route) => route.path.endsWith('/act'))
     let res = makeRes()
-    await act.handler(makeReq('POST', `/api/hypno-edu/act${url}`, { kind: 'toggle', mode: 'heat', on: true, strength: 5 }), res)
+    await act.handler(makeReq('POST', `/dsh-hypno-api/act${url}`, { kind: 'toggle', mode: 'heat', on: true, strength: 5 }), res)
     assert.equal(res.statusCode, 200)
 
     res = makeRes()
-    await act.handler(makeReq('POST', `/api/hypno-edu/act${url}`, { kind: 'touch', zone: 'clitoris', method: 'vive' }), res)
+    await act.handler(makeReq('POST', `/dsh-hypno-api/act${url}`, { kind: 'touch', zone: 'clitoris', method: 'vive' }), res)
     assert.equal(res.statusCode, 200)
     const view = JSON.parse(res.body)
     assert.ok(view.zones.clitoris.sensitivity > 0)
@@ -227,11 +227,11 @@ test('HTTP：素材路由只放行白名单文件', async () => {
   await withEnv(async (env) => {
     const art = env.routes.find((route) => route.path.endsWith('/art'))
     const bad = makeRes()
-    art.handler(makeReq('GET', `/api/hypno-edu/art${url}&name=..%2Fpackage.json`), bad)
+    art.handler(makeReq('GET', `/dsh-hypno-api/art${url}&name=..%2Fpackage.json`), bad)
     assert.equal(bad.statusCode, 404)
 
     const good = makeRes()
-    art.handler(makeReq('GET', `/api/hypno-edu/art${url}&name=windowX3.png`), good)
+    art.handler(makeReq('GET', `/dsh-hypno-api/art${url}&name=windowX3.png`), good)
     assert.equal(good.statusCode, 200)
     assert.ok(String(good.headers['content-type']).includes('image/png'))
   })
@@ -241,7 +241,7 @@ test('HTTP：设置与重置', async () => {
   await withEnv(async (env) => {
     const settings = env.routes.find((route) => route.path.endsWith('/settings'))
     const res = makeRes()
-    await settings.handler(makeReq('POST', `/api/hypno-edu/settings${url}`, { parenMax: 3, bridge: 'off', nonsense: 1 }), res)
+    await settings.handler(makeReq('POST', `/dsh-hypno-api/settings${url}`, { parenMax: 3, bridge: 'off', nonsense: 1 }), res)
     assert.equal(res.statusCode, 200)
     const view = JSON.parse(res.body)
     assert.equal(view.settings.parenMax, 3)
@@ -249,7 +249,7 @@ test('HTTP：设置与重置', async () => {
 
     const reset = env.routes.find((route) => route.path.endsWith('/reset'))
     const res2 = makeRes()
-    await reset.handler(makeReq('POST', `/api/hypno-edu/reset${url}`, { confirm: true }), res2)
+    await reset.handler(makeReq('POST', `/dsh-hypno-api/reset${url}`, { confirm: true }), res2)
     assert.equal(res2.statusCode, 200)
     assert.equal(JSON.parse(res2.body).climax.total, 0)
   })
@@ -259,7 +259,7 @@ test('HTTP：写作用域后会立刻按新名单判定', async () => {
   await withEnv(async (env) => {
     const scopeRoute = env.routes.find((route) => route.path.endsWith('/scope'))
     const res = makeRes()
-    await scopeRoute.handler(makeReq('POST', '/api/hypno-edu/scope', {
+    await scopeRoute.handler(makeReq('POST', '/dsh-hypno-api/scope', {
       workspaces: ['D:\\新工作区'],
       sessions: [],
       mode: 'any',
@@ -268,11 +268,11 @@ test('HTTP：写作用域后会立刻按新名单判定', async () => {
 
     const stateRoute = env.routes.find((route) => route.path.endsWith('/state'))
     const oldRes = makeRes()
-    await stateRoute.handler(makeReq('GET', `/api/hypno-edu/state${url}`), oldRes)
+    await stateRoute.handler(makeReq('GET', `/dsh-hypno-api/state${url}`), oldRes)
     assert.equal(oldRes.statusCode, 403)
 
     const newRes = makeRes()
-    await stateRoute.handler(makeReq('GET', '/api/hypno-edu/state?cwd=' + encodeURIComponent('D:\\新工作区')), newRes)
+    await stateRoute.handler(makeReq('GET', '/dsh-hypno-api/state?cwd=' + encodeURIComponent('D:\\新工作区')), newRes)
     assert.equal(newRes.statusCode, 200)
   })
 })

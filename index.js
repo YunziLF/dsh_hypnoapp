@@ -33,7 +33,12 @@ const HOME = process.env.DSH_HOME || join(homedir(), '.dsh')
 const DATA_DIR = join(HOME, 'hypno-edu')
 const STATE_FILE = join(DATA_DIR, 'state.json')
 
-const API_ROOT = '/api/hypno-edu'
+/**
+ * 路由前缀**不能**用 /api：DSH 的 connection 服务注册了 `prefix: '/api'`，
+ * 所有 /api/* 请求都要先过它的 admission（没有 cookie 就 401）。
+ * 用一个自己的顶层前缀，直接落在 webServer 上。
+ */
+const API_ROOT = '/dsh-hypno-api'
 const TICK_MS = 5000
 const FLUSH_MS = 2000
 const SAVE_INTERVAL_MS = 2000
@@ -209,6 +214,9 @@ function listAssets() {
 
 /* ------------------------------------------------------------------ 插件 */
 
+/** 必须等 systemPrompt 就绪：apply 里第一件事就是往它上面挂 context。 */
+export const inject = ['systemPrompt']
+
 export function apply(ctx) {
   loadStore()
   bridge.configure(ctx)
@@ -238,40 +246,47 @@ export function apply(ctx) {
     try { rememberActive(agentTargetOf(ctx, agent)) } catch {}
     if (!agent?.ctx?.systemPrompt) return undefined
     const id = String(agent.id ?? '')
-    const off = agent.ctx.systemPrompt.context({
-      name: 'hypno-edu',
-      order: 59,
-      text: () => (stopped ? '' : promptForAgent(agent)),
-      interpolate: false,
-    })
+    let off = null
+    try {
+      off = agent.ctx.systemPrompt.context({
+        name: 'hypno-edu',
+        order: 59,
+        text: () => (stopped ? '' : promptForAgent(agent)),
+        interpolate: false,
+      })
+    } catch {
+      return undefined
+    }
     perAgent.set(id, true)
     return () => {
       perAgent.delete(id)
-      try { off() } catch {}
+      try { off?.() } catch {}
     }
   })
 
   // 兜底：agent/created 没覆盖到的会话（老版本或已存在的 agent）
-  ctx.effect(() => ctx.systemPrompt.context({
-    name: 'hypno-edu-global',
-    order: 60,
-    text: () => {
-      if (stopped || perAgent.size > 0) return ''
-      try {
-        const scope = readScope()
-        const wd = ctx.get('workingDirectory')
-        const dir = wd?.current?.() || wd?.get?.() || ''
-        if (!dir) return ''
-        if (!agentInScope({ dir, sessionId: '' }, scope)) return ''
-        const profile = store.profiles[keyOf({ dir, sessionId: '' })]
-        if (!profile) return ''
-        return promptOf(profile, Date.now())
-      } catch {
-        return ''
-      }
-    },
-    interpolate: false,
-  }))
+  try {
+    ctx.effect(() => ctx.systemPrompt.context({
+      name: 'hypno-edu-global',
+      order: 60,
+      text: () => {
+        if (stopped || perAgent.size > 0) return ''
+        try {
+          const scope = readScope()
+          const wd = ctx.get('workingDirectory')
+          const dir = wd?.current?.() || wd?.get?.() || ''
+          if (!dir) return ''
+          if (!agentInScope({ dir, sessionId: '' }, scope)) return ''
+          const profile = store.profiles[keyOf({ dir, sessionId: '' })]
+          if (!profile) return ''
+          return promptOf(profile, Date.now())
+        } catch {
+          return ''
+        }
+      },
+      interpolate: false,
+    }))
+  } catch {}
 
   /* ---------------- 事件 ---------------- */
 
