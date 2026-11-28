@@ -340,6 +340,11 @@ window.__ModuleLoader__.load({
       background:rgba(111,195,201,.18);border:1px solid rgba(111,195,201,.4);
       color:#cdeff2;font-size:12px;opacity:0;transition:opacity .2s ease;pointer-events:none}
     .he-flash[data-on="true"]{opacity:1}
+    .he-strip{display:flex;align-items:center;gap:6px;padding:2px 8px;font-size:11px;color:#8b929e;
+      border-radius:6px;background:rgba(255,255,255,.03)}
+    .he-strip-dot{width:6px;height:6px;border-radius:50%;background:#5c626d;flex:none}
+    .he-strip-dot[data-on="true"]{background:#6fc3c9;box-shadow:0 0 6px rgba(111,195,201,.7)}
+    .he-strip-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .he-side{display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer;
       padding:6px 4px;color:#c9cdd4;font-size:10px}
     .he-side .he-ring{width:22px;height:22px;border-radius:50%;
@@ -896,13 +901,39 @@ window.__ModuleLoader__.load({
       )
     }
 
-    function EntryIcon({ t }) {
+    /** 侧栏图标：同心圆，线性风格，跟好感度那颗心一个路子。 */
+    function SideIcon({ size = 20 }) {
+      return h('svg', {
+        viewBox: '0 0 24 24',
+        width: size,
+        height: size,
+        fill: 'none',
+        stroke: 'currentColor',
+        strokeWidth: 1.7,
+        strokeLinecap: 'round',
+        strokeLinejoin: 'round',
+        style: { display: 'block' },
+        'aria-hidden': true,
+      },
+        h('circle', { cx: 12, cy: 12, r: 8.4 }),
+        h('circle', { cx: 12, cy: 12, r: 4.7 }),
+        h('circle', { cx: 12, cy: 12, r: 1.3, fill: 'currentColor', stroke: 'none' }),
+      )
+    }
+
+    /** 输入框上方那一条：现在开着哪几个模式。 */
+    function DockStrip({ t }) {
       const tr = typeof t === 'function' ? t : (key) => zh[key] || key
       const { view } = usePanel()
-      const active = view ? ['hypnosis', 'paralysis', 'rewrite', 'heat'].filter((k) => view.modes?.[k]?.on).length : 0
-      return h('div', { className: 'he-side', 'data-on': active > 0 ? 'true' : 'false', title: tr('sidebar.label') },
-        h('div', { className: 'he-ring' }, String(active)),
-        h('span', null, tr('sidebar.label')),
+      const active = view
+        ? ['hypnosis', 'paralysis', 'rewrite', 'heat'].filter((key) => view.modes?.[key]?.on)
+        : []
+      const text = active.length
+        ? active.map((key) => tr(`mode.${key}`)).join(' · ')
+        : tr('mode.off')
+      return h('div', { className: 'he-strip', title: tr('sidebar.label') },
+        h('span', { className: 'he-strip-dot', 'data-on': active.length ? 'true' : 'false' }),
+        h('span', { className: 'he-strip-text' }, text),
       )
     }
 
@@ -911,29 +942,31 @@ window.__ModuleLoader__.load({
       apply(ctx) {
         ctx.effect(() => ctx.locale.register(NS, { zh, en }))
         const disposers = []
+        const add = (value) => {
+          if (typeof value === 'function') disposers.push(value)
+        }
         const mount = () => {
           if (disposers.length) return
+          // 侧栏：和其它插件一样，先等 main，再挂到 sidebar.panellist
           try {
-            const a = ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register({
+            add(ctx.slots.inject('main', () => ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
+              name: 'sidebar.panellist',
+              id: 'hypno-edu',
+              order: 27,
+              label: () => '催眠教育',
+            }, SideIcon))))
+          } catch {}
+          // 主面板
+          try {
+            add(ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: 'hypno-edu' }, PanelPage)))
+          } catch {}
+          // 输入框上方那一条
+          try {
+            add(ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register({
               name: 'conversation.composer.dock',
               id: 'hypno-edu-strip',
               order: 30,
-              locale: NS,
-            }, EntryIcon))
-            if (typeof a === 'function') disposers.push(a)
-          } catch {}
-          try {
-            const b = ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: 'hypno-edu' }, PanelPage))
-            if (typeof b === 'function') disposers.push(b)
-          } catch {}
-          try {
-            const c = ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
-              name: 'sidebar.panellist',
-              id: 'hypno-edu',
-              order: 40,
-              locale: NS,
-            }, EntryIcon))
-            if (typeof c === 'function') disposers.push(c)
+            }, DockStrip)))
           } catch {}
         }
         mount()
