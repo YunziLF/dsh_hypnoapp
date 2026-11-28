@@ -984,23 +984,25 @@ window.__ModuleLoader__.load({
       )
     }
 
-    /** 侧栏图标：同心圆，线性风格，跟好感度那颗心一个路子。 */
+    /** 侧栏图标：同心的三层爱心，线性风格，跟好感度那颗心一个路子。 */
     function SideIcon({ size = 20 }) {
+      const heart = 'M12 20.6c-.4 0-.8-.14-1.1-.4C6.9 16.9 3.4 13.7 3.4 9.7c0-3.1 2.4-5.3 5.2-5.3 1.6 0 2.8.75 3.4 1.7.6-.95 1.8-1.7 3.4-1.7 2.8 0 5.2 2.2 5.2 5.3 0 4-3.5 7.2-7.5 10.5-.3.26-.7.4-1.1.4Z'
+      const shrink = (k) => `translate(12 12) scale(${k}) translate(-12 -12)`
       return h('svg', {
         viewBox: '0 0 24 24',
         width: size,
         height: size,
         fill: 'none',
         stroke: 'currentColor',
-        strokeWidth: 1.7,
+        strokeWidth: 1.6,
         strokeLinecap: 'round',
         strokeLinejoin: 'round',
         style: { display: 'block' },
         'aria-hidden': true,
       },
-        h('circle', { cx: 12, cy: 12, r: 8.4 }),
-        h('circle', { cx: 12, cy: 12, r: 4.7 }),
-        h('circle', { cx: 12, cy: 12, r: 1.3, fill: 'currentColor', stroke: 'none' }),
+        h('path', { d: heart }),
+        h('path', { d: heart, transform: shrink(0.62), strokeWidth: 1.8 }),
+        h('path', { d: heart, transform: shrink(0.28), strokeWidth: 2.2 }),
       )
     }
 
