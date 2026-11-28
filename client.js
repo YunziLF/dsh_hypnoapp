@@ -45,15 +45,31 @@ window.__ModuleLoader__.load({
       'logs.empty': '还没有记录',
       'logs.all': '全部',
       'settings.scope': '生效范围',
-      'settings.workspaces': '工作区（一行一个）',
-      'settings.sessions': '会话 id（一行一个）',
+      'settings.currentTarget': '当前对话',
+      'settings.workspace': '工作区',
+      'settings.session': '会话',
+      'settings.inScope': '已在生效范围内',
+      'settings.outScope': '还没加进名单，现在不生效',
+      'settings.useCurrentWorkspace': '只对当前工作区生效',
+      'settings.useCurrentSession': '只对当前会话生效',
+      'settings.workspaces': '工作区（勾选即生效）',
+      'settings.sessions': '会话（勾选即对单个对话生效）',
+      'settings.sessionsUnit': '个会话',
+      'settings.noWorkspaces': '还没读到任何工作区：先在 DSH 里打开过一次对话',
+      'settings.noSessions': '还没有会话记录',
+      'settings.on': '生效中',
+      'settings.scopeEnabled': '总开关',
+      'settings.modeAny': '命中任一即可',
+      'settings.modeAll': '两边都要命中',
+      'settings.manual': '当前名单',
+      'settings.manualHint': '这是勾选结果；直接改文件也可以：~/.dsh/hypno-edu/scope.json',
       'settings.persona': '人设底色',
       'settings.paren': '括号样式',
       'settings.parenMax': '每轮描写条数',
       'settings.sealMinutes': '记忆封存（分钟）',
       'settings.inject': '注入提示词',
       'settings.bridge': '激素桥',
-      'settings.save': '保存',
+      'settings.save': '保存设置',
       'settings.saved': '已保存',
       'settings.reset': '全部重置',
       'settings.resetConfirm': '再点一次确认重置',
@@ -120,8 +136,24 @@ window.__ModuleLoader__.load({
       'logs.empty': 'nothing yet',
       'logs.all': 'all',
       'settings.scope': 'Scope',
-      'settings.workspaces': 'Workspaces (one per line)',
-      'settings.sessions': 'Session ids (one per line)',
+      'settings.currentTarget': 'This conversation',
+      'settings.workspace': 'Workspace',
+      'settings.session': 'Session',
+      'settings.inScope': 'in scope',
+      'settings.outScope': 'not in scope yet',
+      'settings.useCurrentWorkspace': 'Only this workspace',
+      'settings.useCurrentSession': 'Only this session',
+      'settings.workspaces': 'Workspaces (check to enable)',
+      'settings.sessions': 'Sessions (check to target one chat)',
+      'settings.sessionsUnit': 'sessions',
+      'settings.noWorkspaces': 'No workspace yet - open a chat in DSH once',
+      'settings.noSessions': 'no sessions yet',
+      'settings.on': 'active',
+      'settings.scopeEnabled': 'Master switch',
+      'settings.modeAny': 'any match',
+      'settings.modeAll': 'both required',
+      'settings.manual': 'Current list',
+      'settings.manualHint': 'Result of the checkboxes; you can also edit ~/.dsh/hypno-edu/scope.json',
       'settings.persona': 'Persona',
       'settings.paren': 'Parenthesis',
       'settings.parenMax': 'Body notes per reply',
@@ -289,6 +321,21 @@ window.__ModuleLoader__.load({
     .he-inline{display:flex;align-items:center;gap:8px}
     .he-empty{padding:28px;text-align:center;color:#8b929e}
     .he-empty b{display:block;color:#e6e8ec;margin-bottom:6px;font-size:13px}
+    .he-cur{display:flex;flex-direction:column;gap:2px;background:rgba(255,255,255,.03);
+      border:1px solid rgba(255,255,255,.08);border-radius:8px;padding:8px 10px;font-size:12px}
+    .he-cur b{color:#8b929e;font-weight:400;margin-right:6px}
+    .he-ok{color:#7fd6a8;font-size:11px}
+    .he-warn{color:#e0a86c;font-size:11px}
+    .he-hint{color:#7c828d;font-size:11px}
+    .he-pick{display:flex;flex-direction:column;gap:2px;max-height:220px;overflow:auto;
+      background:rgba(0,0,0,.22);border:1px solid rgba(255,255,255,.08);border-radius:8px;padding:4px}
+    .he-pick-tall{max-height:260px}
+    .he-pick-row{display:flex;align-items:center;gap:8px;padding:4px 6px;border-radius:6px;
+      cursor:pointer;font-size:12px}
+    .he-pick-row:hover{background:rgba(255,255,255,.05)}
+    .he-pick-name{flex:none;min-width:96px;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .he-pick-path{flex:1;color:#7c828d;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px}
+    .he-pick-row em{font-style:normal;color:#7c828d;font-size:11px}
     .he-flash{position:absolute;right:16px;bottom:14px;padding:6px 12px;border-radius:8px;
       background:rgba(111,195,201,.18);border:1px solid rgba(111,195,201,.4);
       color:#cdeff2;font-size:12px;opacity:0;transition:opacity .2s ease;pointer-events:none}
@@ -323,6 +370,7 @@ window.__ModuleLoader__.load({
     function usePanel() {
       const [view, setView] = React.useState(null)
       const [scope, setScope] = React.useState(null)
+      const [targets, setTargets] = React.useState(null)
       const [error, setError] = React.useState(false)
       const [flash, setFlash] = React.useState('')
       const alive = React.useRef(true)
@@ -353,14 +401,22 @@ window.__ModuleLoader__.load({
         } catch {}
       }, [])
 
+      const loadTargets = React.useCallback(async () => {
+        try {
+          const res = await call('/targets')
+          if (alive.current && res.ok && res.data) setTargets(res.data)
+        } catch {}
+      }, [])
+
       React.useEffect(() => {
         alive.current = true
         refresh()
         loadScope()
+        loadTargets()
         const timer = setInterval(() => {
-          if (!document.hidden) { refresh(); loadScope() }
+          if (!document.hidden) { refresh(); loadScope(); loadTargets() }
         }, POLL_MS)
-        const onVisible = () => { if (!document.hidden) { refresh(); loadScope() } }
+        const onVisible = () => { if (!document.hidden) { refresh(); loadScope(); loadTargets() } }
         document.addEventListener('visibilitychange', onVisible)
         return () => {
           alive.current = false
@@ -368,7 +424,7 @@ window.__ModuleLoader__.load({
           document.removeEventListener('visibilitychange', onVisible)
           if (flashTimer.current) clearTimeout(flashTimer.current)
         }
-      }, [refresh, loadScope])
+      }, [refresh, loadScope, loadTargets])
 
       const say = React.useCallback((text) => {
         setFlash(text)
@@ -378,7 +434,7 @@ window.__ModuleLoader__.load({
         }, 1800)
       }, [])
 
-      return { view, setView, scope, error, flash, say, refresh, loadScope }
+      return { view, setView, scope, targets, error, flash, say, refresh, loadScope, loadTargets }
     }
 
     function ModeCard({ modeKey, mode, tr, onToggle, onStrength, busy }) {
@@ -557,7 +613,7 @@ window.__ModuleLoader__.load({
       )
     }
 
-    function Settings({ view, scope, tr, onSave, onScope, onReset, busy }) {
+    function Settings({ view, scope, targets, tr, onSave, onScope, onReset, busy }) {
       const settings = view?.settings || {}
       const [persona, setPersona] = React.useState(settings.personaPreset || 'tsundere')
       const [paren, setParen] = React.useState(settings.parenStyle || '（）')
@@ -565,8 +621,10 @@ window.__ModuleLoader__.load({
       const [seal, setSeal] = React.useState(String(settings.sealMinutes ?? 30))
       const [inject, setInject] = React.useState(settings.inject !== false)
       const [bridgeMode, setBridgeMode] = React.useState(settings.bridge || 'off')
-      const [ws, setWs] = React.useState((scope?.scope?.workspaces || []).join('\n'))
-      const [sessions, setSessions] = React.useState((scope?.scope?.sessions || []).join('\n'))
+      const [wsList, setWsList] = React.useState([...(scope?.scope?.workspaces || [])])
+      const [selList, setSelList] = React.useState([...(scope?.scope?.sessions || [])])
+      const [scopeOn, setScopeOn] = React.useState(scope?.scope?.enabled !== false)
+      const [scopeMode, setScopeMode] = React.useState(scope?.scope?.mode || 'any')
       const [stage, setStage] = React.useState(0)
 
       React.useEffect(() => {
@@ -579,11 +637,15 @@ window.__ModuleLoader__.load({
       }, [view?.updatedAt])
 
       React.useEffect(() => {
-        setWs((scope?.scope?.workspaces || []).join('\n'))
-        setSessions((scope?.scope?.sessions || []).join('\n'))
+        setWsList([...(scope?.scope?.workspaces || [])])
+        setSelList([...(scope?.scope?.sessions || [])])
+        setScopeOn(scope?.scope?.enabled !== false)
+        setScopeMode(scope?.scope?.mode || 'any')
       }, [scope?.scope])
 
       const personaOptions = Object.values(view?.meta?.personas || { tsundere: { key: 'tsundere', label: '傲娇' } })
+      const current = targets?.current || {}
+      const workspaces = targets?.workspaces || []
 
       return h('div', { className: 'he-form' },
         h('div', { className: 'he-row' },
@@ -617,12 +679,90 @@ window.__ModuleLoader__.load({
           h('label', null, tr('settings.inject')),
         ),
         h('div', { className: 'he-row' },
+          h('label', null, tr('settings.currentTarget')),
+          h('div', { className: 'he-cur' },
+            h('div', null,
+              h('b', null, tr('settings.workspace')),
+              h('span', null, current.cwd || '—'),
+            ),
+            h('div', null,
+              h('b', null, tr('settings.session')),
+              h('span', null, current.sessionId || '—'),
+            ),
+            h('div', { className: current.inScope ? 'he-ok' : 'he-warn' },
+              current.inScope ? tr('settings.inScope') : tr('settings.outScope')),
+          ),
+          h('div', { className: 'he-inline' },
+            h('button', {
+              className: 'he-btn',
+              'data-primary': 'true',
+              disabled: busy || !current.cwd,
+              onClick: () => setWsList(current.cwd ? [current.cwd] : []),
+            }, tr('settings.useCurrentWorkspace')),
+            h('button', {
+              className: 'he-btn',
+              disabled: busy || !current.sessionId,
+              onClick: () => setSelList(current.sessionId ? [current.sessionId] : []),
+            }, tr('settings.useCurrentSession')),
+          ),
+        ),
+        h('div', { className: 'he-row' },
           h('label', null, tr('settings.workspaces')),
-          h('textarea', { value: ws, onChange: (e) => setWs(e.target.value) }),
+          h('div', { className: 'he-pick' },
+            workspaces.length === 0
+              ? h('div', { className: 'he-hint' }, tr('settings.noWorkspaces'))
+              : workspaces.map((item) => h('label', { key: item.path, className: 'he-pick-row' },
+                  h('input', {
+                    type: 'checkbox',
+                    checked: wsList.some((value) => value === item.path),
+                    onChange: () => setWsList((list) => list.some((value) => value === item.path)
+                      ? list.filter((value) => value !== item.path)
+                      : [...list, item.path]),
+                  }),
+                  h('span', { className: 'he-pick-name' }, item.label),
+                  h('span', { className: 'he-pick-path' }, item.path),
+                  h('em', null, `${(item.sessions || []).length} ${tr('settings.sessionsUnit')}`),
+                  item.inScope ? h('b', { className: 'he-ok' }, tr('settings.on')) : null,
+                )),
+          ),
         ),
         h('div', { className: 'he-row' },
           h('label', null, tr('settings.sessions')),
-          h('textarea', { value: sessions, onChange: (e) => setSessions(e.target.value) }),
+          h('div', { className: 'he-pick he-pick-tall' },
+            (workspaces.flatMap((item) => (item.sessions || []).map((s) => ({ ...s, workspace: item.path }))))
+              .length === 0
+              ? h('div', { className: 'he-hint' }, tr('settings.noSessions'))
+              : (workspaces.flatMap((item) => (item.sessions || []).map((s) => ({ ...s, workspace: item.path }))))
+                  .slice(0, 60)
+                  .map((s) => h('label', { key: s.id, className: 'he-pick-row' },
+                    h('input', {
+                      type: 'checkbox',
+                      checked: selList.includes(s.id),
+                      onChange: () => setSelList((list) => list.includes(s.id)
+                        ? list.filter((value) => value !== s.id)
+                        : [...list, s.id]),
+                    }),
+                    h('span', { className: 'he-pick-name' }, s.id),
+                    h('span', { className: 'he-pick-path' }, ago(s.lastActiveAt, tr)),
+                  )),
+          ),
+        ),
+        h('div', { className: 'he-inline' },
+          h('input', { type: 'checkbox', checked: scopeOn, onChange: (e) => setScopeOn(e.target.checked) }),
+          h('label', null, tr('settings.scopeEnabled')),
+          h('select', { value: scopeMode, onChange: (e) => setScopeMode(e.target.value), style: { marginLeft: '10px' } },
+            h('option', { value: 'any' }, tr('settings.modeAny')),
+            h('option', { value: 'all' }, tr('settings.modeAll')),
+          ),
+        ),
+        h('div', { className: 'he-row' },
+          h('label', null, tr('settings.manual')),
+          h('textarea', {
+            value: [...wsList, ...selList.map((id) => `#${id}`)].join('\n'),
+            readOnly: true,
+            style: { opacity: 0.75 },
+          }),
+          h('div', { className: 'he-hint' }, tr('settings.manualHint')),
         ),
         h('div', { className: 'he-inline' },
           h('button', {
@@ -642,8 +782,10 @@ window.__ModuleLoader__.load({
             className: 'he-btn',
             disabled: busy,
             onClick: () => onScope({
-              workspaces: ws.split('\n').map((s) => s.trim()).filter(Boolean),
-              sessions: sessions.split('\n').map((s) => s.trim()).filter(Boolean),
+              workspaces: wsList,
+              sessions: selList,
+              enabled: scopeOn,
+              mode: scopeMode,
             }),
           }, tr('settings.scope')),
           h('button', {
@@ -662,7 +804,7 @@ window.__ModuleLoader__.load({
 
     function PanelPage({ t }) {
       const tr = typeof t === 'function' ? t : (key) => zh[key] || key
-      const { view, setView, scope, error, flash, say, refresh, loadScope } = usePanel()
+      const { view, setView, scope, targets, error, flash, say, refresh, loadScope, loadTargets } = usePanel()
       const [tab, setTab] = React.useState('overview')
       const [selected, setSelected] = React.useState(null)
       const [busy, setBusy] = React.useState(false)
@@ -746,7 +888,7 @@ window.__ModuleLoader__.load({
             : null,
           view && tab === 'logs' ? h(Logs, { view, tr }) : null,
           view && tab === 'settings'
-            ? h(Settings, { view, scope, tr, onSave, onScope, onReset, busy })
+            ? h(Settings, { view, scope, targets, tr, onSave, onScope, onReset, busy })
             : null,
         ),
         h('div', { className: 'he-flash', 'data-on': flash ? 'true' : 'false' }, flash),

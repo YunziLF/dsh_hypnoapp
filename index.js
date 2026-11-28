@@ -24,6 +24,7 @@ import * as bridge from './lib/bridge.js'
 import { MODES, MODE_KEYS } from './lib/modes.js'
 import { ZONES, ZONE_MAP, ZONE_KEYS, METHODS, METHOD_LIST, CLIMAX_TYPES, CLIMAX_LABELS } from './lib/zones.js'
 import { PERSONA_PRESETS } from './lib/persona.js'
+import { listTargets, decodeWorkspaceName } from './lib/targets.js'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ASSETS_DIR = join(HERE, 'assets')
@@ -36,6 +37,18 @@ const API_ROOT = '/api/hypno-edu'
 const TICK_MS = 5000
 const FLUSH_MS = 2000
 const SAVE_INTERVAL_MS = 2000
+
+/**
+ * 最近活跃的 agent 目标。前端拿不到自己的 cwd，靠这个兜底：
+ * 请求不带 cwd 时，就用最后一个动过的会话的目录。
+ */
+const lastActive = { dir: '', sessionId: '', at: 0 }
+function rememberActive(target) {
+  if (!target) return
+  if (target.dir) lastActive.dir = target.dir
+  if (target.sessionId) lastActive.sessionId = target.sessionId
+  if (target.dir || target.sessionId) lastActive.at = Date.now()
+}
 
 /* ------------------------------------------------------------------ 存储 */
 
@@ -172,15 +185,15 @@ async function readJson(req) {
   }
 }
 
-/** 从 query 解析目标 + 作用域校验。 */
+/** 从 query 解析目标 + 作用域校验。没带 cwd 时退回「最近活跃的会话」。 */
 function resolveTarget(req) {
   let url
   try { url = new URL(req.url || '/', 'http://127.0.0.1') } catch { return null }
-  const cwd = url.searchParams.get('cwd') || ''
-  const sessionId = url.searchParams.get('session') || ''
+  const cwd = url.searchParams.get('cwd') || lastActive.dir || ''
+  const sessionId = url.searchParams.get('session') || (cwd ? '' : lastActive.sessionId) || ''
   const scope = readScope()
   const scoped = agentInScope({ dir: cwd, sessionId }, scope)
-  return { url, cwd, sessionId, scope, scoped, key: scoped ? keyOf({ dir: cwd, sessionId }) : null }
+  return { url, cwd, sessionId, scope, scoped, key: scoped ? keyOf({ dir: cwd, sessionId }) : null, implicit: !url.searchParams.get('cwd') }
 }
 
 let assetNames = null
@@ -207,6 +220,7 @@ export function apply(ctx) {
   const promptForAgent = (agent) => {
     try {
       const target = agentTargetOf(ctx, agent)
+      rememberActive(target)
       const scope = readScope()
       if (!agentInScope(target, scope)) return ''
       const key = keyOf(target)
@@ -220,6 +234,8 @@ export function apply(ctx) {
 
   // 主路径：每个 agent 一份，精确到会话
   ctx.on('agent/created', ({ agent }) => {
+    if (!agent) return undefined
+    try { rememberActive(agentTargetOf(ctx, agent)) } catch {}
     if (!agent?.ctx?.systemPrompt) return undefined
     const id = String(agent.id ?? '')
     const off = agent.ctx.systemPrompt.context({
@@ -266,6 +282,7 @@ export function apply(ctx) {
       const agent = payload?.agent || payload?.message?.agent
       const message = payload?.message
       const target = agent ? agentTargetOf(ctx, agent) : { dir: '', sessionId: '' }
+      rememberActive(target)
       const scope = readScope()
       if (!agentInScope(target, scope)) return
       const key = keyOf(target)
@@ -328,6 +345,36 @@ export function apply(ctx) {
         if (req.method !== 'GET') return sendJson(res, 405, { ok: false, error: 'method-not-allowed' })
         const target = resolveTarget(req)
         sendJson(res, 200, { ok: true, scoped: !!target?.scoped, scope: scopePayload(), scopeFile: SCOPE_FILE })
+      },
+    },
+    {
+      kind: 'exact',
+      path: `${API_ROOT}/targets`,
+      handler: (req, res) => {
+        if (!isLoopback(req)) return sendJson(res, 403, { ok: false, error: 'loopback only' })
+        if (req.method !== 'GET') return sendJson(res, 405, { ok: false, error: 'method-not-allowed' })
+        const scope = readScope()
+        const { workspaces } = listTargets(HOME)
+        sendJson(res, 200, {
+          ok: true,
+          current: {
+            cwd: lastActive.dir,
+            sessionId: lastActive.sessionId,
+            at: lastActive.at,
+            // 当前会话是否已经在名单里
+            inScope: agentInScope({ dir: lastActive.dir, sessionId: lastActive.sessionId }, scope),
+          },
+          workspaces: workspaces.map((item) => ({
+            path: item.path,
+            name: item.name,
+            label: item.path.split('\\').filter(Boolean).slice(-1)[0] || item.path,
+            lastActiveAt: item.lastActiveAt,
+            sessions: item.sessions.slice(0, 50),
+            inScope: (scope.workspaces || []).some((root) => normalize(root) === normalize(item.path)),
+          })),
+          scope,
+          scopeFile: SCOPE_FILE,
+        })
       },
     },
     {

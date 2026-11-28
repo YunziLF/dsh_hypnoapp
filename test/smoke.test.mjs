@@ -110,11 +110,12 @@ async function withEnv(fn) {
 
 test('apply：注册兜底 context 与全部路由', async () => {
   await withEnv(async (env) => {
-    assert.equal(env.routes.length, 7, `路由数量 ${env.routes.length}`)
+    assert.equal(env.routes.length, 8, `路由数量 ${env.routes.length}`)
     const paths = env.routes.map((route) => route.path)
     for (const path of [
       '/api/hypno-edu/state', '/api/hypno-edu/act', '/api/hypno-edu/settings',
-      '/api/hypno-edu/scope', '/api/hypno-edu/reset', '/api/hypno-edu/bridge', '/api/hypno-edu/art',
+      '/api/hypno-edu/scope', '/api/hypno-edu/reset', '/api/hypno-edu/bridge',
+      '/api/hypno-edu/art', '/api/hypno-edu/targets',
     ]) {
       assert.ok(paths.includes(path), `缺少 ${path}`)
     }
@@ -161,6 +162,33 @@ test('HTTP：命中工作区能读状态、能开关模式', async () => {
     assert.equal(after.modes.hypnosis.stage, 'entering')
     assert.ok(after.modes.hypnosis.progress > 0)
   })
+})
+
+test('HTTP：/targets 列出可选的会话目录', async () => {
+  await withEnv(async (env) => {
+    const targets = env.routes.find((route) => route.path.endsWith('/targets'))
+    const res = makeRes()
+    await targets.handler(makeReq('GET', '/api/hypno-edu/targets'), res)
+    assert.equal(res.statusCode, 200)
+    const body = JSON.parse(res.body)
+    assert.equal(body.ok, true)
+    assert.ok(Array.isArray(body.workspaces))
+    assert.equal(typeof body.current.inScope, 'boolean')
+    // 每个条目都要能直接显示
+    for (const item of body.workspaces) {
+      assert.equal(typeof item.path, 'string')
+      assert.equal(typeof item.label, 'string')
+      assert.ok(Array.isArray(item.sessions))
+    }
+  })
+})
+
+test('路径编解码：会话目录名 ↔ 工作区路径', async () => {
+  const { decodeWorkspaceName, encodeWorkspaceName } = await import('../lib/targets.js')
+  const path = 'D:\\DSH工作区\\工作台'
+  assert.equal(decodeWorkspaceName(encodeWorkspaceName(path)), path)
+  assert.equal(decodeWorkspaceName('--D-DSH~5DE5~4F5C~533A-~5DE5~4F5C~53F0--'), path)
+  assert.equal(decodeWorkspaceName('not-a-workspace'), '')
 })
 
 test('HTTP：未知 mode / zone / method / kind 都是 400', async () => {
