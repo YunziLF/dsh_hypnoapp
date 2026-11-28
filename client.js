@@ -632,21 +632,33 @@ window.__ModuleLoader__.load({
       const [scopeMode, setScopeMode] = React.useState(scope?.scope?.mode || 'any')
       const [stage, setStage] = React.useState(0)
 
+      /**
+       * 只在第一次拿到数据时用服务端的值填表。
+       * 之后 2.5 秒一次的轮询不再覆盖——否则用户刚勾上的东西会被下一轮刷掉。
+       */
+      const settingsSeeded = React.useRef(false)
       React.useEffect(() => {
-        setPersona(settings.personaPreset || 'tsundere')
-        setParen(settings.parenStyle || '（）')
-        setParenMax(String(settings.parenMax ?? 2))
-        setSeal(String(settings.sealMinutes ?? 30))
-        setInject(settings.inject !== false)
-        setBridgeMode(settings.bridge || 'off')
-      }, [view?.updatedAt])
+        if (settingsSeeded.current) return
+        if (!view?.settings) return
+        settingsSeeded.current = true
+        setPersona(view.settings.personaPreset || 'tsundere')
+        setParen(view.settings.parenStyle || '（）')
+        setParenMax(String(view.settings.parenMax ?? 2))
+        setSeal(String(view.settings.sealMinutes ?? 30))
+        setInject(view.settings.inject !== false)
+        setBridgeMode(view.settings.bridge || 'off')
+      }, [view])
 
+      const scopeSeeded = React.useRef(false)
       React.useEffect(() => {
-        setWsList([...(scope?.scope?.workspaces || [])])
-        setSelList([...(scope?.scope?.sessions || [])])
-        setScopeOn(scope?.scope?.enabled !== false)
-        setScopeMode(scope?.scope?.mode || 'any')
-      }, [scope?.scope])
+        if (scopeSeeded.current) return
+        if (!scope?.scope) return
+        scopeSeeded.current = true
+        setWsList([...(scope.scope.workspaces || [])])
+        setSelList([...(scope.scope.sessions || [])])
+        setScopeOn(scope.scope.enabled !== false)
+        setScopeMode(scope.scope.mode || 'any')
+      }, [scope])
 
       const personaOptions = Object.values(view?.meta?.personas || { tsundere: { key: 'tsundere', label: '傲娇' } })
       const current = targets?.current || {}
@@ -826,6 +838,8 @@ window.__ModuleLoader__.load({
           } else if (res?.status === 403) {
             say(tr('state.outOfScope'))
             refresh()
+          } else if (res?.data?.hint) {
+            say(res.data.hint)
           } else if (res?.data?.error) {
             say(res.data.error)
           }
@@ -852,6 +866,7 @@ window.__ModuleLoader__.load({
       const onScope = (patch) => run(async () => {
         const res = await post('/scope', patch)
         await loadScope()
+        await loadTargets()
         return res
       }, tr('settings.saved'))
       const onReset = () => run(() => post('/reset', { confirm: true }), tr('settings.reset'))
