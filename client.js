@@ -941,7 +941,7 @@ window.__ModuleLoader__.load({
         h('div', { className: 'he-body' },
           error
             ? h('div', { className: 'he-empty' }, h('b', null, tr('state.error')))
-            : scopedOut
+            : scopedOut && tab !== 'settings'
               ? h('div', { className: 'he-empty' },
                   h('b', null, tr('state.outOfScope')),
                   h('span', null, tr('state.outOfScopeHint')),
