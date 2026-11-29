@@ -35,6 +35,7 @@ window.__ModuleLoader__.load({
       'field.permanent': '常時発情',
       'field.seal': '记忆封存',
       'field.reversed': '反向要求',
+      'zones.inside': 'Cross-section',
       'zones.title': '敏感带',
       'zones.level': 'Lv',
       'zones.ecstasy': '高潮',
@@ -286,6 +287,69 @@ window.__ModuleLoader__.load({
       border-radius:8px 8px 0 0;cursor:pointer;font-size:12px}
     .he-nav button[data-on="true"]{background:rgba(255,255,255,.06);color:#e6e8ec}
     .he-body{position:relative;flex:1;overflow:auto;padding:14px 18px 24px}
+    /* ---- 第一页：左模式 + 右立绘 ---- */
+    .he-stage{display:flex;gap:18px;align-items:flex-start}
+    @media (max-width:860px){.he-stage{flex-direction:column-reverse}}
+    .he-stage-modes{flex:0 0 280px;display:flex;flex-direction:column;gap:10px}
+    @media (max-width:860px){.he-stage-modes{flex:none;width:100%}}
+    .he-sm{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.09);
+      border-radius:11px;padding:9px 11px;transition:border-color .2s ease}
+    .he-sm[data-on="true"]{border-color:var(--accent);box-shadow:0 0 0 1px rgba(255,255,255,.02) inset}
+    .he-sm-top{display:flex;align-items:center;gap:8px}
+    .he-sm-name{font-size:13px;font-weight:600;letter-spacing:.4px}
+    .he-sm-badge{margin-left:auto;font-size:10px;padding:1px 7px;border-radius:20px;
+      border:1px dashed rgba(255,255,255,.3);color:#8b929e;letter-spacing:.6px}
+    .he-sm[data-on="true"] .he-sm-badge{border-style:solid;border-color:var(--accent);
+      color:var(--accent);background:rgba(255,255,255,.05)}
+    .he-sm-stage{font-size:11px;color:#8b929e;margin:2px 0 6px}
+    .he-sm-bar{height:5px;border-radius:3px;background:rgba(255,255,255,.08);overflow:hidden}
+    .he-sm-bar i{display:block;height:100%;background:var(--accent);border-radius:3px;
+      transition:width .3s ease}
+    .he-sm-actions{display:flex;align-items:center;gap:8px;margin-top:8px}
+    .he-sm-strength{margin-left:auto;display:flex;gap:3px}
+    .he-pip{width:20px;height:20px;border-radius:5px;font-size:10px;padding:0;
+      background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);
+      color:#c9cdd4;cursor:pointer}
+    .he-pip:hover:not(:disabled){background:rgba(111,195,201,.25);border-color:rgba(111,195,201,.5)}
+    .he-pip:disabled{opacity:.3;cursor:default}
+    .he-stage-figure{position:relative;flex:1;min-width:0;max-width:420px;margin:0 auto}
+    .he-figure-img{display:block;width:100%;height:auto;
+      filter:drop-shadow(0 8px 24px rgba(0,0,0,.45))}
+    .he-hot{position:absolute;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;
+      border:1px solid rgba(120,220,230,.35);background:rgba(110,200,215,.06);
+      cursor:pointer;transition:transform .15s ease,background .15s ease,border-color .15s ease}
+    .he-hot:hover{transform:scale(1.35);background:rgba(110,200,215,.3);
+      border-color:rgba(120,220,230,.9)}
+    .he-hot[data-hot="true"]{background:rgba(224,131,108,.35);
+      border-color:rgba(224,131,108,.85);box-shadow:0 0 10px rgba(224,131,108,.35)}
+    .he-hot-xray{width:26px;height:26px;margin:-13px 0 0 -13px}
+
+    /* ---- 浮层 ---- */
+    .he-sheet-mask{position:fixed;inset:0;z-index:60;display:flex;align-items:center;
+      justify-content:center;background:rgba(6,8,11,.55);backdrop-filter:blur(2px)}
+    .he-sheet{position:relative;background:#1b1e24;border:1px solid rgba(255,255,255,.12);
+      border-radius:14px;padding:14px;max-width:min(92vw,460px);max-height:86vh;overflow:auto;
+      box-shadow:0 18px 48px rgba(0,0,0,.55)}
+    .he-sheet-zone{width:min(92vw,360px)}
+    .he-sheet-xray{width:min(92vw,420px)}
+    .he-zd-head{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+    .he-zd-head img{width:26px;height:26px;object-fit:contain}
+    .he-zd-head b{display:block;font-size:13px}
+    .he-zd-head span{display:block;font-size:11px;color:#8b929e}
+    .he-zd-head button{margin-left:auto}
+    .he-zd-bar{height:5px;border-radius:3px;background:rgba(255,255,255,.08);overflow:hidden;margin-bottom:6px}
+    .he-zd-bar i{display:block;height:100%;background:rgba(111,195,201,.8)}
+    .he-zd-methods{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+    .he-xray-head{display:flex;align-items:center;margin-bottom:8px}
+    .he-xray-head b{font-size:13px}
+    .he-xray-head button{margin-left:auto}
+    .he-xray-wrap{position:relative}
+    .he-xray-wrap img{display:block;width:100%;height:auto;border-radius:10px}
+    .he-xray-list{display:flex;flex-direction:column;gap:4px;margin-top:10px;font-size:12px}
+    .he-xray-row{display:flex;align-items:center;gap:10px;padding:4px 8px;border-radius:7px;
+      background:rgba(255,255,255,.03)}
+    .he-xray-name{min-width:64px}
+
     .he-grid{display:grid;grid-template-columns:minmax(240px,1fr) minmax(300px,1.1fr);gap:16px}
     @media (max-width:820px){.he-grid{grid-template-columns:1fr}}
     .he-card{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);
@@ -591,6 +655,203 @@ window.__ModuleLoader__.load({
       paralysis: '#9aa0a6',
       rewrite: '#a98ad0',
       heat: '#e0836c',
+    }
+
+    /* ------------------------------------------------------------ 三级工作台 */
+
+    /** 立绘上的隐形热区（坐标是 whale_body.png 的百分比，931×2234，已对图校准）。 */
+    const HOTSPOTS = [
+      { key: 'nipple', left: 36.5, top: 29.2 },
+      { key: 'breast', left: 52.5, top: 29.5 },
+      { key: 'armpit', left: 26.5, top: 23.2 },
+      { key: 'abdomen', zone: 'other', left: 50.0, top: 35.5, xray: true },
+      { key: 'crotch', zone: 'vagina', left: 50.0, top: 47.5, xray: true },
+      { key: 'thigh', left: 40.5, top: 55.0 },
+      { key: 'buttock', left: 57.0, top: 47.0 },
+    ]
+
+    /** 剖面图里的五处（坐标是 whale_xray.png 的百分比，667×667）。 */
+    const XRAY_SPOTS = [
+      { zone: 'uterus', left: 33, top: 30 },
+      { zone: 'cervix', left: 45, top: 55 },
+      { zone: 'gspot', left: 39, top: 62 },
+      { zone: 'vagina', left: 46, top: 72 },
+      { zone: 'anal', left: 76, top: 60 },
+    ]
+
+    /** 通用浮层：点空白处关掉。 */
+    function Sheet({ children, onClose, className }) {
+      return h('div', { className: 'he-sheet-mask', onClick: onClose },
+        h('div', { className: `he-sheet ${className || ''}`, onClick: (e) => e.stopPropagation() }, children),
+      )
+    }
+
+    function ZoneDetail({ zoneKey, zone, data, methods, tr, onTouch, onClose, busy }) {
+      return h(Sheet, { onClose, className: 'he-sheet-zone' },
+        h('div', { className: 'he-zd-head' },
+          h('img', { src: artUrl(zone.icon), alt: '' }),
+          h('div', null,
+            h('b', null, zone.zh),
+            h('span', null, `${tr('zones.level')}.${data.level} · ${tr('zones.ecstasy')} ${data.ecstasy}`),
+          ),
+          h('button', { className: 'he-btn', onClick: onClose }, '×'),
+        ),
+        h('div', { className: 'he-zd-bar' },
+          h('i', { style: { width: `${Math.min(100, data.sensitivity)}%` } }),
+        ),
+        h('div', { className: 'he-meta', style: { marginTop: 0 } },
+          h('span', null, `${tr('zones.sensitivity')} ${Math.round(data.sensitivity)}`),
+        ),
+        h('div', { className: 'he-zd-methods' },
+          methods.map((method) => h('button', {
+            key: method.key,
+            className: 'he-method',
+            disabled: busy,
+            onClick: () => onTouch(zoneKey, method.key),
+          },
+            h('img', { src: artUrl(method.icon), alt: '' }),
+            h('span', null, method.zh),
+          )),
+        ),
+      )
+    }
+
+    function XrayPanel({ zones, meta, tr, onTouch, onClose, busy }) {
+      const zoneOf = (key) => (meta.zones || []).find((item) => item.key === key) || { key, zh: key, icon: 'icon_hand.png' }
+      const dataOf = (key) => zones[key] || { level: 0, ecstasy: 0, sensitivity: 0 }
+      return h(Sheet, { onClose, className: 'he-sheet-xray' },
+        h('div', { className: 'he-xray-head' },
+          h('b', null, tr('zones.inside')),
+          h('button', { className: 'he-btn', onClick: onClose }, '×'),
+        ),
+        h('div', { className: 'he-xray-wrap' },
+          h('img', { src: artUrl('whale_xray.png'), alt: '' }),
+          XRAY_SPOTS.map((spot) => {
+            const data = dataOf(spot.zone)
+            const zone = zoneOf(spot.zone)
+            const hot = data.level > 0 || data.sensitivity > 0
+            return h('button', {
+              key: spot.zone,
+              className: 'he-hot he-hot-xray',
+              'data-hot': hot ? 'true' : 'false',
+              style: { left: `${spot.left}%`, top: `${spot.top}%` },
+              title: zone.zh,
+              onClick: () => onTouch(spot.zone, 'penis'),
+            })
+          }),
+        ),
+        h('div', { className: 'he-xray-list' },
+          XRAY_SPOTS.map((spot) => {
+            const data = dataOf(spot.zone)
+            const zone = zoneOf(spot.zone)
+            return h('div', { key: spot.zone, className: 'he-xray-row' },
+              h('span', { className: 'he-xray-name' }, zone.zh),
+              h('span', null, `${tr('zones.level')}.${data.level}`),
+              h('span', { className: 'he-pick-path' }, `${tr('zones.ecstasy')} ${data.ecstasy}`),
+            )
+          }),
+        ),
+      )
+    }
+
+    /** 第一页：左边四个模式，右边立绘和热区。 */
+    function StageOverview({ view, tr, onToggle, onStrength, onTouch, busy }) {
+      const [sheet, setSheet] = React.useState(null)
+      const modes = view?.modes || {}
+      const zones = view?.zones || {}
+      const meta = view?.meta || {}
+      const methods = meta.methods || []
+      const zoneOf = (key) => (meta.zones || []).find((item) => item.key === key) || { key, zh: key, icon: 'icon_hand.png' }
+      const dataOf = (key) => zones[key] || { level: 0, ecstasy: 0, sensitivity: 0 }
+
+      return h('div', { className: 'he-stage' },
+        h('div', { className: 'he-stage-modes' },
+          ['hypnosis', 'paralysis', 'rewrite', 'heat'].map((key) => h(StageMode, {
+            key,
+            modeKey: key,
+            mode: { ...modes[key], accent: ACCENT[key] },
+            tr,
+            onToggle,
+            onStrength,
+            busy,
+          })),
+        ),
+        h('div', { className: 'he-stage-figure' },
+          h('img', { className: 'he-figure-img', src: artUrl('whale_body.png'), alt: '' }),
+          HOTSPOTS.map((spot) => {
+            const data = dataOf(spot.zone || spot.key)
+            const hot = data.level > 0 || data.sensitivity > 0
+            return h('button', {
+              key: spot.key,
+              className: 'he-hot',
+              'data-hot': hot ? 'true' : 'false',
+              style: { left: `${spot.left}%`, top: `${spot.top}%` },
+              title: zoneOf(spot.zone || spot.key).zh,
+              onClick: () => setSheet(spot.xray ? { type: 'xray' } : { type: 'zone', key: spot.key }),
+            })
+          }),
+        ),
+        sheet?.type === 'zone'
+          ? h(ZoneDetail, {
+              zoneKey: sheet.key,
+              zone: zoneOf(sheet.key),
+              data: dataOf(sheet.key),
+              methods,
+              tr,
+              onTouch,
+              onClose: () => setSheet(null),
+              busy,
+            })
+          : null,
+        sheet?.type === 'xray'
+          ? h(XrayPanel, {
+              zones,
+              meta,
+              tr,
+              onTouch,
+              onClose: () => setSheet(null),
+              busy,
+            })
+          : null,
+      )
+    }
+
+    /** 左侧那张模式卡：黄框的位置，带 ON/OFF 和驱动按钮。 */
+    function StageMode({ modeKey, mode, tr, onToggle, onStrength, busy }) {
+      const on = !!mode?.on
+      const stage = mode?.stage
+      const progress = Math.round(mode?.progress || 0)
+      const accent = mode?.accent || '#6fc3c9'
+      return h('div', { className: 'he-sm', 'data-on': on ? 'true' : 'false', style: { '--accent': accent } },
+        h('div', { className: 'he-sm-top' },
+          h('span', { className: 'he-sm-name' }, tr(`mode.${modeKey}`)),
+          h('span', { className: 'he-sm-badge' }, on ? 'ON' : 'OFF'),
+        ),
+        h('div', { className: 'he-sm-stage' },
+          modeKey === 'hypnosis'
+            ? tr(`stage.${stage || 'idle'}`)
+            : on ? tr('mode.on') : tr('mode.off'),
+        ),
+        h('div', { className: 'he-sm-bar' }, h('i', { style: { width: `${progress}%` } })),
+        h('div', { className: 'he-sm-actions' },
+          h('button', {
+            className: 'he-btn',
+            'data-primary': on ? 'false' : 'true',
+            'data-danger': on ? 'true' : 'false',
+            disabled: busy,
+            onClick: () => onToggle(modeKey, !on),
+          }, on ? tr('mode.exit') : tr('mode.enter')),
+          h('div', { className: 'he-sm-strength' },
+            [1, 2, 3, 4, 5].map((level) => h('button', {
+              key: level,
+              className: 'he-pip',
+              disabled: busy || !on,
+              onClick: () => onStrength(modeKey, level),
+              title: `${tr('field.progress')} +${level}`,
+            }, String(level))),
+          ),
+        ),
+      )
     }
 
     function Zones({ view, tr, selected, setSelected, onTouch, busy }) {
@@ -1024,7 +1285,7 @@ window.__ModuleLoader__.load({
               )
             : null,
           view && tab === 'overview'
-            ? h(Overview, { view, tr, onToggle, onStrength, onZone: (key) => { setSelected(key); setTab('zones') }, busy })
+            ? h(StageOverview, { view, tr, onToggle, onStrength, onTouch, busy })
             : null,
           view && tab === 'zones'
             ? h(Zones, { view, tr, selected, setSelected, onTouch, busy })

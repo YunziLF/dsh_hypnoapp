@@ -3,10 +3,12 @@
 27 个文件，来自「催眠APP · 结算页 ZoneAnalysis 复原包」。
 **文件名不要改**：`lib/zones.js`、`lib/modes.js` 和 `client.js` 里按名字引用。
 
-## 已被代码引用（12 张）
+## 已被代码引用（14 张）
 
 | 文件 | 用在哪 |
 |---|---|
+| `whale_body.png` | 第一页立绘（`zoneAnalysis_body_whale.png` 裁到内容区，931×2234）|
+| `whale_xray.png` | 剖面浮层（`zoneAnalysis_xray.png` 裁切，667×667）|
 | `zoneAnalysis_body.png` | 总览页立绘 |
 | `zoneAnalysis_body_line.png` | 立绘描线层（叠在上面） |
 | `tame_huku.png` | 面板背景（模糊 18px + 亮度 0.4） |
@@ -20,7 +22,7 @@
 | `ZoneIcon_gspot.png` | 部位 G 点 |
 | `ZoneIcon_portio.png` | 部位 宫颈 / 子宫 |
 
-## 已预留、暂未引用（15 张）
+## 已预留、暂未引用（13 张）
 
 这些是给后续 UI 打磨留的，留着别删：
 
