@@ -3,12 +3,12 @@ import assert from 'node:assert/strict'
 
 import {
   createState, hydrate, advance, toggleMode, touchZone, obey, climax,
-  maybePassiveClimax, viewOf, applySettings, resetState, seededUnit,
+  viewOf, applySettings, resetState,
   DEFAULT_SETTINGS,
 } from '../lib/state.js'
 import { promptOf, isEmpty } from '../lib/prompt.js'
 import { climaxTypeOf, levelOf, ZONE_KEYS, CLIMAX_TYPES } from '../lib/zones.js'
-import { MODE_KEYS, LATCH_PROGRESS, PASSIVE_PROGRESS_MIN } from '../lib/modes.js'
+import { MODE_KEYS, LATCH_PROGRESS } from '../lib/modes.js'
 
 const T0 = Date.parse('2026-11-28T20:00:00+08:00')
 const MIN = 60_000
@@ -30,16 +30,30 @@ test('初始状态：四模式关闭、12 部位归零、高潮为 0', () => {
 })
 
 test('关闭的模式随时间衰减，但不会掉成负数', () => {
+  // 用「常识篡改」测：它是会衰减的（每小时 1.5）；麻痹不衰减，见下一条
   const state = createState(T0)
-  state.modes.paralysis.progress = 60
+  state.modes.rewrite.progress = 60
   advance(state, T0 + 3 * HOUR)
-  assert.ok(state.modes.paralysis.progress < 60, '麻痹应该衰减')
-  assert.ok(state.modes.paralysis.progress >= 0, '不应为负')
+  assert.ok(state.modes.rewrite.progress < 60, '常识篡改应该衰减')
+  assert.ok(state.modes.rewrite.progress >= 0, '不应为负')
 
+  // 单次 advance 最多推进 6 小时，要真的走完得分开推
   const long = createState(T0)
-  long.modes.paralysis.progress = 10
-  advance(long, T0 + 500 * HOUR)
-  assert.equal(long.modes.paralysis.progress, 0)
+  long.modes.rewrite.progress = 10
+  let at = T0
+  for (let i = 0; i < 10; i += 1) {
+    at += 6 * HOUR
+    advance(long, at)
+  }
+  assert.equal(long.modes.rewrite.progress, 0)
+})
+
+test('麻痹不随时间衰减：身体被锁着不会自己松', () => {
+  const state = createState(T0)
+  state.modes.paralysis.on = true
+  state.modes.paralysis.progress = 40
+  advance(state, T0 + 8 * HOUR)
+  assert.equal(state.modes.paralysis.progress, 40)
 })
 
 test('单次推进有上限：隔一年回来也不会顶爆', () => {
@@ -51,16 +65,8 @@ test('单次推进有上限：隔一年回来也不会顶爆', () => {
   assert.equal(state.modes.heat.progress, 0)
 })
 
-test('发情压住催眠（拮抗）', () => {
-  const state = createState(T0)
-  state.modes.heat.on = true
-  state.modes.heat.progress = 80
-  state.modes.hypnosis.on = true
-  state.modes.hypnosis.stage = 'entering'
-  state.modes.hypnosis.progress = 50
-  advance(state, T0 + 2 * HOUR)
-  assert.ok(state.modes.hypnosis.progress < 50, '催眠应被发情压下来')
-})
+// 原先这里测「发情压催眠」的拮抗。四模式改成互斥后那种状态不可能出现，
+// 拮抗逻辑已从 state.js 删除；互斥本身由 test/smoke.test.mjs 的「启动键互斥」覆盖。
 
 test('催眠：idle → entering → latched → releasing → idle', () => {
   const state = createState(T0)
@@ -184,30 +190,15 @@ test('非 critical 部位不产生高潮类型', () => {
   assert.equal(climaxTypeOf('gspot'), 'gspot')
 })
 
-test('被动高潮：只在 latched 且进度足够时可能触发，且同一 seed 结果固定', () => {
+test('被动高潮已移除：climax.passive 保持 0，不再有信息层触发', () => {
   const state = createState(T0)
   state.modes.hypnosis.on = true
   state.modes.hypnosis.stage = 'latched'
-  state.modes.hypnosis.progress = PASSIVE_PROGRESS_MIN
-
-  // 进度刚够，概率极低但不为零；用固定 seed 检查稳定性
-  const seed = 'fixed-seed'
-  const a = maybePassiveClimax(state, T0, seed)
-  const snapshot = { total: state.climax.total, passive: state.climax.passive }
-  const b = maybePassiveClimax(state, T0, seed)
-  assert.equal(a, b)
-  if (a) assert.equal(state.climax.passive, 1)
-  else assert.equal(snapshot.passive, 0)
-
-  // 不满足前置条件时，绝不触发
-  const idle = createState(T0)
-  assert.equal(maybePassiveClimax(idle, T0, 'x'), false)
-})
-
-test('seed 单元值稳定且落在 [0,1)', () => {
-  const value = seededUnit('abc')
-  assert.equal(value, seededUnit('abc'))
-  assert.ok(value >= 0 && value < 1)
+  state.modes.hypnosis.progress = 100
+  // 模拟收到一百条消息：既然机制删了，被动计数不该涨
+  for (let i = 0; i < 100; i += 1) advance(state, T0 + i * 1000)
+  assert.equal(state.climax.passive, 0)
+  assert.equal(state.climax.total, 0)
 })
 
 test('日志最多 80 条，最新在前', () => {

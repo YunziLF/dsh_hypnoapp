@@ -11,10 +11,12 @@ import { readFileSync, writeFileSync, renameSync, mkdirSync, readdirSync, exists
 import { homedir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { createHash } from 'node:crypto'
 
 import {
   DEFAULT_SETTINGS, createState, hydrate, advance, viewOf,
-  toggleMode, touchZone, obey, climax, resetState, applySettings, maybePassiveClimax,
+  toggleMode, touchZone, obey, climax, resetState, applySettings,
+  nextHypnosisStage,
 } from './lib/state.js'
 import { promptOf, isEmpty } from './lib/prompt.js'
 import {
@@ -42,6 +44,8 @@ const API_ROOT = '/dsh-hypno-api'
 const TICK_MS = 5000
 const FLUSH_MS = 2000
 const SAVE_INTERVAL_MS = 2000
+/** 超过这么久没被访问的档案，交给被访问时的补算，不再每 tick 推进。 */
+const ACTIVE_WINDOW_MS = 5 * 60 * 1000
 
 /**
  * 最近活跃的 agent 目标。前端拿不到自己的 cwd，靠这个兜底：
@@ -270,15 +274,51 @@ function agentTargetOf(ctx, agent) {
 
 /* ------------------------------------------------------------------ HTTP 工具 */
 
-function sendJson(res, status, payload) {
+function sendJson(res, status, payload, extraHeaders) {
   const body = JSON.stringify(payload)
   res.writeHead(status, {
     'content-type': 'application/json; charset=utf-8',
     'cache-control': 'no-store',
     'x-content-type-options': 'nosniff',
     'content-length': String(Buffer.byteLength(body)),
+    ...(extraHeaders || {}),
   })
   res.end(body)
+}
+
+/** 那几张永不变化的表：内容与 etag 在模块加载时算一次。 */
+const META_BODY = JSON.stringify({
+  ok: true,
+  zones: ZONES,
+  methods: METHOD_LIST,
+  modes: MODES,
+  climaxLabels: CLIMAX_LABELS,
+  personas: PERSONA_PRESETS,
+})
+const META_ETAG = `"${createHash('sha256').update(META_BODY).digest('hex').slice(0, 20)}"`
+
+/**
+ * 状态指纹。
+ *
+ * 排除掉所有「跟着 now 变」的字段（now / updatedAt / sinceLastMs / sealRemainingMs），
+ * 否则每次请求指纹都不同，304 永远命中不了。剩下的部分真的变了才会换指纹。
+ */
+function stateTag(body) {
+  const pick = (obj, drop) => Object.fromEntries(
+    Object.entries(obj || {}).filter(([key]) => !drop.includes(key)),
+  )
+  const stable = {
+    modes: Object.fromEntries(
+      Object.entries(body?.modes || {}).map(([key, value]) => [key, pick(value, ['sealRemainingMs'])]),
+    ),
+    zones: body?.zones,
+    climax: pick(body?.climax, ['sinceLastMs']),
+    settings: body?.settings,
+    logs: body?.logs,
+    scoped: body?.scoped,
+    target: body?.target,
+  }
+  return `"${createHash('sha256').update(JSON.stringify(stable)).digest('hex').slice(0, 20)}"`
 }
 
 function sendText(res, status, text) {
@@ -343,15 +383,36 @@ function listAssets() {
   return assetNames
 }
 
+const TARGETS_TTL_MS = 5000
+let targetsCache = { at: 0, value: null }
+
+/** describeTargets 要扫盘 + 逐会话取标题，5 秒内复用同一份结果。 */
+function describeTargetsCached(ctx) {
+  const now = Date.now()
+  if (targetsCache.value && now - targetsCache.at < TARGETS_TTL_MS) return targetsCache.value
+  const value = describeTargets(ctx)
+  targetsCache = { at: now, value }
+  return value
+}
+
 /**
  * 四种模式是**互斥**的（原作里它们是同一个 APP 的四个功能，一次只能开一个）。
  * 开某个之前先把其它的关掉，避免出现两个模式同时挂在提示词里。
+ *
+ * 催眠额外一条：开的同时把进度直接推满并结算阶段。
+ * 之前进度只能靠「越点越久」累积，而圆环是 toggle，点第二下就关了——
+ * 于是永远到不了门槛，唯命是从触发不了。这里直接一步到位。
  */
 function switchMode(profile, now, modeKey) {
   for (const key of MODE_KEYS) {
     if (key !== modeKey && profile.modes[key].on) toggleMode(profile, now, key, false)
   }
   if (!profile.modes[modeKey].on) toggleMode(profile, now, modeKey, true)
+  if (modeKey === 'hypnosis') {
+    // 进度推满：既满足「唯命是从」的门槛，也让被动高潮（需要 ≥80）有机会触发
+    profile.modes.hypnosis.progress = 100
+    nextHypnosisStage(profile, now)
+  }
 }
 
 /* ------------------------------------------------------------------ 插件 */
@@ -460,8 +521,6 @@ export function apply(ctx) {
       if (!profile) return
       const now = Date.now()
       advance(profile, now)
-      const seed = `${key}:${message?.id ?? message?.at ?? now}:${profile.modes.hypnosis.progress}`
-      if (maybePassiveClimax(profile, now, seed)) dirty = true
     } catch {
       /* 情绪系统永远不该让一次对话失败 */
     }
@@ -475,8 +534,12 @@ export function apply(ctx) {
       if (stopped) return
       const now = Date.now()
       try {
+        // 只推进最近活跃过的档案：其余等真正被访问时由 viewOf 里的 advance 补算，
+        // 语义等价（advance 本来就是幂等的时间补偿）。
         for (const key of Object.keys(store.profiles)) {
-          advance(store.profiles[key], now)
+          const profile = store.profiles[key]
+          const seenAt = Number(profile?.updatedAt) || 0
+          if (now - seenAt <= ACTIVE_WINDOW_MS) advance(profile, now)
         }
         // 不因为纯粹的 tick 就写盘：一分钟落一次即可
         if (now - lastPersistAt >= 60_000) {
@@ -534,11 +597,34 @@ export function apply(ctx) {
             // 当前会话是否已经在名单里
             inScope: agentInScope({ dir: lastActive.dir, sessionId: lastActive.sessionId }, scope),
           },
-          workspaces: describeTargets(ctx),
+          workspaces: describeTargetsCached(ctx),
           scope,
           scopeFile: SCOPE_FILE,
           currentKey,
         })
+      },
+    },
+    {
+      kind: 'exact',
+      path: `${API_ROOT}/meta`,
+      handler: (req, res) => {
+        if (!isLoopback(req)) return sendJson(res, 403, { ok: false, error: 'loopback only' })
+        if (req.method !== 'GET' && req.method !== 'HEAD') {
+          return sendJson(res, 405, { ok: false, error: 'method-not-allowed' })
+        }
+        // 这几张表永不变化：算一次 etag，之后靠缓存换成零传输
+        if (req.headers['if-none-match'] === META_ETAG) {
+          res.writeHead(304, { etag: META_ETAG, 'cache-control': 'public, max-age=3600' })
+          return res.end()
+        }
+        res.writeHead(200, {
+          'content-type': 'application/json; charset=utf-8',
+          'cache-control': 'public, max-age=3600',
+          etag: META_ETAG,
+          'x-content-type-options': 'nosniff',
+          'content-length': String(Buffer.byteLength(META_BODY)),
+        })
+        res.end(req.method === 'HEAD' ? undefined : META_BODY)
       },
     },
     {
@@ -553,12 +639,17 @@ export function apply(ctx) {
         const profile = profileFor(key)
         const view = viewOf(profile, Date.now())
         dirty = true
-        sendJson(res, 200, {
+        const body = {
           ...view,
           scoped: !!target.scoped,
           target: { key, cwd: target.cwd, sessionId: target.sessionId },
-          meta: { zones: ZONES, methods: METHOD_LIST, modes: MODES, climaxLabels: CLIMAX_LABELS, personas: PERSONA_PRESETS },
-        })
+        }
+        const etag = stateTag(body)
+        if (req.headers['if-none-match'] === etag) {
+          res.writeHead(304, { etag, 'cache-control': 'no-store' })
+          return res.end()
+        }
+        sendJson(res, 200, body, { etag })
       },
     },
     {

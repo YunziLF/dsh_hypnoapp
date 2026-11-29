@@ -110,12 +110,12 @@ async function withEnv(fn) {
 
 test('apply：注册兜底 context 与全部路由', async () => {
   await withEnv(async (env) => {
-    assert.equal(env.routes.length, 8, `路由数量 ${env.routes.length}`)
+    assert.equal(env.routes.length, 9, `路由数量 ${env.routes.length}`)
     const paths = env.routes.map((route) => route.path)
     for (const path of [
       '/dsh-hypno-api/state', '/dsh-hypno-api/act', '/dsh-hypno-api/settings',
       '/dsh-hypno-api/scope', '/dsh-hypno-api/reset', '/dsh-hypno-api/bridge',
-      '/dsh-hypno-api/art', '/dsh-hypno-api/targets',
+      '/dsh-hypno-api/art', '/dsh-hypno-api/targets', '/dsh-hypno-api/meta',
     ]) {
       assert.ok(paths.includes(path), `缺少 ${path}`)
     }
@@ -153,7 +153,8 @@ test('HTTP：命中工作区能读状态、能开关模式', async () => {
     assert.equal(view.ok, true)
     assert.equal(view.scoped, true)
     assert.equal(Object.keys(view.zones).length, 12)
-    assert.equal(view.meta.zones.length, 12)
+    // meta 已经搬到 /meta，/state 里不该再有它
+    assert.equal(view.meta, undefined, '/state 不应再带 meta')
 
     const act = env.routes.find((route) => route.path.endsWith('/act'))
     const write = makeRes()
@@ -161,8 +162,9 @@ test('HTTP：命中工作区能读状态、能开关模式', async () => {
     assert.equal(write.statusCode, 200)
     const after = JSON.parse(write.body)
     assert.equal(after.modes.hypnosis.on, true)
-    assert.equal(after.modes.hypnosis.stage, 'entering')
-    assert.ok(after.modes.hypnosis.progress > 0)
+    // 开催眠直接进「唯命是从」：进度一步推满，不再等门槛
+    assert.equal(after.modes.hypnosis.stage, 'latched')
+    assert.ok(after.modes.hypnosis.progress >= 60)
   })
 })
 
@@ -249,6 +251,60 @@ test('HTTP：强制高潮记一笔', async () => {
     const body = JSON.parse(res.body)
     assert.equal(body.climax.total, 1)
     assert.ok(body.logs.some((log) => log.kind === 'climax'))
+  })
+})
+
+test('HTTP：/meta 返回静态表，带 etag 与缓存头', async () => {
+  await withEnv(async (env) => {
+    const meta = env.routes.find((route) => route.path.endsWith('/meta'))
+    assert.ok(meta, '缺少 /meta 路由')
+
+    const first = makeRes()
+    meta.handler(makeReq('GET', '/dsh-hypno-api/meta'), first)
+    assert.equal(first.statusCode, 200)
+    const body = JSON.parse(first.body)
+    assert.equal(body.zones.length, 12)
+    assert.ok(body.methods.length >= 7)
+    assert.ok(body.modes && body.personas)
+    assert.ok(first.headers.etag, '应带 etag')
+    assert.ok(String(first.headers['cache-control']).includes('max-age'), '应可缓存')
+
+    // 带上 if-none-match 应当拿到 304
+    const cached = {
+      ...makeReq('GET', '/dsh-hypno-api/meta'),
+      headers: { 'if-none-match': first.headers.etag },
+    }
+    const second = makeRes()
+    meta.handler(cached, second)
+    assert.equal(second.statusCode, 304)
+    assert.equal(second.body, '')
+  })
+})
+
+test('HTTP：/state 带 etag，状态没变时返回 304', async () => {
+  await withEnv(async (env) => {
+    const state = env.routes.find((route) => route.path.endsWith('/state'))
+    const first = makeRes()
+    await state.handler(makeReq('GET', `/dsh-hypno-api/state${url}`), first)
+    assert.equal(first.statusCode, 200)
+    const etag = first.headers.etag
+    assert.ok(etag, '/state 应带 etag')
+
+    // 同一状态再来一次：只要模式/部位/日志没动，就该 304
+    const cached = { ...makeReq('GET', `/dsh-hypno-api/state${url}`), headers: { 'if-none-match': etag } }
+    const second = makeRes()
+    await state.handler(cached, second)
+    assert.equal(second.statusCode, 304)
+    assert.equal(second.body, '')
+
+    // 改一下状态，指纹必须变
+    const act = env.routes.find((route) => route.path.endsWith('/act'))
+    const changed = makeRes()
+    await act.handler(makeReq('POST', `/dsh-hypno-api/act${url}`, { kind: 'toggle', mode: 'heat', on: true }), changed)
+    const third = { ...makeReq('GET', `/dsh-hypno-api/state${url}`), headers: { 'if-none-match': etag } }
+    const after = makeRes()
+    await state.handler(third, after)
+    assert.equal(after.statusCode, 200, '状态变了就不该 304')
   })
 })
 

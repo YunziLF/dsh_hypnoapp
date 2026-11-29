@@ -172,16 +172,19 @@ dsh-hypno-edu/
 
 | 方法 | 路径 | 用途 |
 |---|---|---|
-| GET | `/state` | 完整视图 + 元数据（部位表、手段表、人设表） |
-| GET | `/targets` | 可选的workspace 与会话列表、当前目标 |
+| GET | `/state` | 完整视图；带 `etag`，内容没变时回 `304` |
+| GET | `/meta` | 部位表、手段表、模式表、人设表；`cache-control: max-age=3600`，只取一次 |
+| GET | `/targets` | 可选的工作区与会话列表、当前目标（服务端 5 秒缓存） |
 | GET/POST | `/scope` | 读 / 写生效范围 |
-| POST | `/act` | `toggle` / `touch` / `obey` |
+| POST | `/act` | `toggle` / `touch` / `obey` / `launch` / `climax` |
 | POST | `/settings` | 合并设置，返回 `rejected[]` |
 | POST | `/reset` | 重置当前档案 |
 | GET | `/bridge` | 激素桥状态（关闭时 `enabled: false`） |
 | GET | `/art?name=…` | 素材，白名单校验 |
 
-全部只接受回环地址，且要求 `cwd` 或 `session` 命中生效范围。
+全部只接受回环地址。
+
+**取数策略**：`/state` 每 5 秒一次，带 `if-none-match`，状态没变就 304（不重传 body、前端也不 setState）；`/meta` 整个会话只取一次；`/targets` 只在设置页可见时拉，30 秒一次。页面切到后台时轮询彻底停止，回前台先补一次再恢复。
 
 ---
 
