@@ -538,14 +538,13 @@ export function apply(ctx) {
         if (req.method !== 'GET') return sendJson(res, 405, { ok: false, error: 'method-not-allowed' })
         const target = resolveTarget(req)
         if (!target) return sendJson(res, 400, { ok: false, error: 'bad-url' })
-        if (!target.scoped) return sendJson(res, 403, { ok: false, error: 'out-of-scope' })
         const key = target.key
         const profile = profileFor(key)
         const view = viewOf(profile, Date.now())
         dirty = true
         sendJson(res, 200, {
           ...view,
-          scoped: true,
+          scoped: !!target.scoped,
           target: { key, cwd: target.cwd, sessionId: target.sessionId },
           meta: { zones: ZONES, methods: METHOD_LIST, modes: MODES, climaxLabels: CLIMAX_LABELS, personas: PERSONA_PRESETS },
         })
@@ -558,7 +557,6 @@ export function apply(ctx) {
         if (!isLoopback(req)) return sendJson(res, 403, { ok: false, error: 'loopback only' })
         if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'method-not-allowed' })
         const target = resolveTarget(req)
-        if (!target?.scoped) return sendJson(res, 403, { ok: false, error: 'out-of-scope' })
         const body = await readJson(req)
         if (body === undefined) return sendJson(res, 400, { ok: false, error: 'bad-json' })
 
@@ -589,7 +587,7 @@ export function apply(ctx) {
             return { status: 400, body: { ok: false, error: 'unknown-kind' } }
           }
           dirty = true
-          return { status: 200, body: { ...viewOf(profile, now), result: outcome, scoped: true } }
+          return { status: 200, body: { ...viewOf(profile, now), result: outcome, scoped: !!target.scoped } }
         })
 
         sendJson(res, result.status, result.body)
@@ -602,7 +600,6 @@ export function apply(ctx) {
         if (!isLoopback(req)) return sendJson(res, 403, { ok: false, error: 'loopback only' })
         if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'method-not-allowed' })
         const target = resolveTarget(req)
-        if (!target?.scoped) return sendJson(res, 403, { ok: false, error: 'out-of-scope' })
         const body = await readJson(req)
         if (body === undefined) return sendJson(res, 400, { ok: false, error: 'bad-json' })
         const now = Date.now()
@@ -610,7 +607,7 @@ export function apply(ctx) {
           const profile = profileFor(target.key, now)
           const applied = applySettings(profile, body)
           dirty = true
-          return { ...viewOf(profile, now), rejected: applied.rejected }
+          return { ...viewOf(profile, now), rejected: applied.rejected, scoped: !!target.scoped }
         })
         sendJson(res, 200, result)
       },
@@ -622,13 +619,12 @@ export function apply(ctx) {
         if (!isLoopback(req)) return sendJson(res, 403, { ok: false, error: 'loopback only' })
         if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'method-not-allowed' })
         const target = resolveTarget(req)
-        if (!target?.scoped) return sendJson(res, 403, { ok: false, error: 'out-of-scope' })
         const now = Date.now()
         const view = await withStore(async () => {
           const profile = profileFor(target.key, now)
           resetState(profile, now)
           dirty = true
-          return viewOf(profile, now)
+          return { ...viewOf(profile, now), scoped: !!target.scoped }
         })
         sendJson(res, 200, view)
       },
@@ -639,7 +635,6 @@ export function apply(ctx) {
       handler: async (req, res) => {
         if (!isLoopback(req)) return sendJson(res, 403, { ok: false, error: 'loopback only' })
         const target = resolveTarget(req)
-        if (!target?.scoped) return sendJson(res, 403, { ok: false, error: 'out-of-scope' })
         const profile = store.profiles[target.key]
         const settings = profile?.settings || { ...DEFAULT_SETTINGS }
         await bridge.readHormones(settings)
@@ -652,7 +647,6 @@ export function apply(ctx) {
       handler: (req, res) => {
         if (!isLoopback(req)) return sendText(res, 403, 'loopback only')
         const target = resolveTarget(req)
-        if (!target?.scoped) return sendText(res, 404, 'out-of-scope')
         const name = target.url.searchParams.get('name') || ''
         if (!name || !listAssets().has(name)) return sendText(res, 404, 'not-found')
         try {

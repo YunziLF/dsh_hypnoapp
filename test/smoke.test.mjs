@@ -126,12 +126,14 @@ test('apply：注册兜底 context 与全部路由', async () => {
   })
 })
 
-test('HTTP：越界工作区一律 403', async () => {
+test('HTTP：越界工作区照样能读，只是标 scoped=false', async () => {
   await withEnv(async (env) => {
     const state = env.routes.find((route) => route.path.endsWith('/state'))
     const res = makeRes()
     await state.handler(makeReq('GET', '/dsh-hypno-api/state?cwd=' + encodeURIComponent('D:\\别的目录')), res)
-    assert.equal(res.statusCode, 403)
+    // 面板要能打开，只是不影响回复 —— 不能拿 403 把界面挡死
+    assert.equal(res.statusCode, 200)
+    assert.equal(JSON.parse(res.body).scoped, false)
 
     const scopeRoute = env.routes.find((route) => route.path.endsWith('/scope'))
     const res2 = makeRes()
@@ -286,7 +288,8 @@ test('HTTP：可以把名单清空（不是错误，只是哪里都不生效）'
     const state = env.routes.find((route) => route.path.endsWith('/state'))
     const after = makeRes()
     await state.handler(makeReq('GET', `/dsh-hypno-api/state${url}`), after)
-    assert.equal(after.statusCode, 403)
+    assert.equal(after.statusCode, 200)
+    assert.equal(JSON.parse(after.body).scoped, false)
   })
 })
 
@@ -304,10 +307,12 @@ test('HTTP：写作用域后会立刻按新名单判定', async () => {
     const stateRoute = env.routes.find((route) => route.path.endsWith('/state'))
     const oldRes = makeRes()
     await stateRoute.handler(makeReq('GET', `/dsh-hypno-api/state${url}`), oldRes)
-    assert.equal(oldRes.statusCode, 403)
+    assert.equal(oldRes.statusCode, 200)
+    assert.equal(JSON.parse(oldRes.body).scoped, false, '旧工作区应已不在名单')
 
     const newRes = makeRes()
     await stateRoute.handler(makeReq('GET', '/dsh-hypno-api/state?cwd=' + encodeURIComponent('D:\\新工作区')), newRes)
     assert.equal(newRes.statusCode, 200)
+    assert.equal(JSON.parse(newRes.body).scoped, true, '新工作区应在名单')
   })
 })

@@ -85,6 +85,7 @@ window.__ModuleLoader__.load({
       'bridge.off': '关闭',
       'bridge.read': '只读',
       'bridge.readwrite': '读写',
+      'state.notInScope': '当前对话还没加进名单：面板可以照常看，但不会影响回复',
       'state.outOfScope': '这个工作区/会话不在生效范围内',
       'state.outOfScopeHint': '到「设置 → 生效范围」把当前工作区加进去',
       'state.addCurrent': '把当前工作区加进去',
@@ -189,6 +190,7 @@ window.__ModuleLoader__.load({
       'bridge.off': 'off',
       'bridge.read': 'read',
       'bridge.readwrite': 'read/write',
+      'state.notInScope': 'Not in scope: the panel still works, it just will not touch replies',
       'state.outOfScope': 'This workspace/session is out of scope',
       'state.outOfScopeHint': 'Add it under Settings → Scope',
       'state.addCurrent': 'Add this workspace',
@@ -353,6 +355,11 @@ window.__ModuleLoader__.load({
     .he-ok{color:#7fd6a8;font-size:11px}
     .he-warn{color:#e0a86c;font-size:11px}
     .he-hint{color:#7c828d;font-size:11px}
+    .he-banner{display:flex;align-items:center;gap:10px;margin-bottom:12px;padding:8px 12px;
+      border-radius:9px;background:rgba(224,168,108,.12);border:1px solid rgba(224,168,108,.35);
+      color:#e6c69a;font-size:12px}
+    .he-banner span{flex:1}
+    .he-banner button{flex:none}
     .he-section{background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08);
       border-radius:10px;padding:10px 12px;margin-bottom:12px}
     .he-section-head{display:flex;align-items:baseline;gap:10px;margin-bottom:6px}
@@ -987,7 +994,7 @@ window.__ModuleLoader__.load({
         onClick: () => setTab(key),
       }, label)
 
-      const scopedOut = !view && !error
+      const scopedOut = Boolean(view) && view.scoped === false
 
       return h('div', { className: 'he-root' },
         h('div', { className: 'he-bg', style: { backgroundImage: `url(${artUrl('tame_huku.png')})` } }),
@@ -1004,20 +1011,18 @@ window.__ModuleLoader__.load({
         h('div', { className: 'he-body' },
           error
             ? h('div', { className: 'he-empty' }, h('b', null, tr('state.error')))
-            : scopedOut && tab !== 'settings'
-              ? h('div', { className: 'he-empty' },
-                  h('b', null, tr('state.outOfScope')),
-                  h('span', null, tr('state.outOfScopeHint')),
-                  h('div', { style: { marginTop: '12px' } },
-                    h('button', {
-                      className: 'he-btn',
-                      'data-primary': 'true',
-                      disabled: busy || !targets?.current?.cwd,
-                      onClick: () => addCurrent(targets),
-                    }, tr('state.addCurrent')),
-                  ),
-                )
-              : null,
+            : null,
+          scopedOut
+            ? h('div', { className: 'he-banner' },
+                h('span', null, tr('state.notInScope')),
+                h('button', {
+                  className: 'he-btn',
+                  'data-primary': 'true',
+                  disabled: busy || !targets?.current?.cwd,
+                  onClick: () => addCurrent(targets),
+                }, tr('state.addCurrent')),
+              )
+            : null,
           view && tab === 'overview'
             ? h(Overview, { view, tr, onToggle, onStrength, onZone: (key) => { setSelected(key); setTab('zones') }, busy })
             : null,
