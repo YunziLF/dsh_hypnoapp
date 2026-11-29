@@ -111,6 +111,9 @@ node -e "require('fs').symlinkSync('D:/Plugins/dsh-hypno-edu','C:/Users/<你>/.d
 4. **日志**：按类型筛
 5. **设置**：人设底色、括号样式、每轮描写条数、封存时长、注入开关、激素桥、生效范围、重置
 
+设置页有两个入口：面板里的「设置」标签，以及 DSH 自己的设置页（分区列表里的「催眠教育」）。
+后者在面板因越界打不开时也能用——生效范围就在那里改。
+
 模式卡下面那排 `1–5` 是强度档：`base × (0.5 + (档-1) × 0.25)`。
 
 ---
@@ -137,42 +140,70 @@ node -e "require('fs').symlinkSync('D:/Plugins/dsh-hypno-edu','C:/Users/<你>/.d
 
 ```
 dsh-hypno-edu/
-├─ index.js            host 半：context / 路由 / 事件 / 定时器
-├─ client.js           前端：总览 / 部位 / 日志 / 设置
+├─ index.js              host 半：context / 路由 / 事件 / 定时器
+├─ client.js             前端：总览 / 部位 / 日志 / 设置
 ├─ lib/
-│  ├─ state.js         状态机（纯函数，now 可注入）
-│  ├─ modes.js         四模式定义 + 阶段机 + 各档说话约束
-│  ├─ persona.js       人设底色（默认傲娇）
-│  ├─ zones.js         12 部位 / 6 类高潮 / 7 种手段
-│  ├─ prompt.js        提示词拼装
-│  ├─ scope.js         工作区 / 会话作用域
-│  └─ bridge.js        可选的激素桥
-├─ assets/             27 张贴图
-├─ test/state.test.mjs 26 个单测
-└─ scripts/dump-prompt.mjs
+│  ├─ state.js           状态机（纯函数，now 可注入）
+│  ├─ modes.js           四模式定义 + 催眠四阶段 + 各档说话约束
+│  ├─ persona.js         人设底色（默认傲娇）
+│  ├─ zones.js           12 部位 / 6 类高潮 / 7 种手段
+│  ├─ prompt.js          提示词拼装，450 字上限
+│  ├─ scope.js           工作区 / 会话作用域、scope.json 读写
+│  ├─ targets.js         从 ~/.dsh/sessions 枚举可选的工作区与会话
+│  └─ bridge.js          可选的激素桥（默认关闭）
+├─ assets/               27 张贴图（12 张在用，15 张预留）
+├─ test/
+│  ├─ state.test.mjs     26 个状态机单测
+│  └─ smoke.test.mjs     11 个宿主主链路测试（mock ctx）
+├─ scripts/
+│  └─ dump-prompt.mjs    不启动 DSH 也能看当前注入文本
+└─ docs/
+   ├─ README.md          文档地图 + 设计稿与实现的差异
+   ├─ assets.md          素材清单与引用状态
+   └─ 设计计划书.md        v1.2 设计稿
 ```
 
 状态文件：`~/.dsh/hypno-edu/state.json`（按工作区/会话分区，原子写）。
 作用域文件：`~/.dsh/hypno-edu/scope.json`。
+
+## 接口
+
+所有路由挂在 `/dsh-hypno-api` 下。**不要改成 `/api/...`**——DSH 的 connection 服务注册了 `prefix: '/api'` 做自己的认证，落在那个前缀下的请求会被拦成 401。
+
+| 方法 | 路径 | 用途 |
+|---|---|---|
+| GET | `/state` | 完整视图 + 元数据（部位表、手段表、人设表） |
+| GET | `/targets` | 可选的workspace 与会话列表、当前目标 |
+| GET/POST | `/scope` | 读 / 写生效范围 |
+| POST | `/act` | `toggle` / `touch` / `obey` |
+| POST | `/settings` | 合并设置，返回 `rejected[]` |
+| POST | `/reset` | 重置当前档案 |
+| GET | `/bridge` | 激素桥状态（关闭时 `enabled: false`） |
+| GET | `/art?name=…` | 素材，白名单校验 |
+
+全部只接受回环地址，且要求 `cwd` 或 `session` 命中生效范围。
 
 ---
 
 ## 开发
 
 ```powershell
-npm test        # 26 个单测
+npm test        # 37 个测试：26 状态机 + 11 宿主主链路
 npm run check   # 语法检查
 npm run prompt  # 看当前注入文本
 ```
 
-单测覆盖：衰减、拮抗、阶段迁移、armed 防连击、等级推进、高潮归类、永久被动、被动高潮的确定性、日志上限、设置钳制、提示词空串与截断。
+单测覆盖：衰减、拮抗、阶段迁移、armed 防连击、等级推进、高潮归类、永久被动、被动高潮的确定性、日志上限、设置钳制、提示词空串与截断；
+主链路覆盖：路由注册、作用域 403、未知参数 400、素材白名单、设置与重置、清空名单、写作用域后立刻生效。
 
 ---
 
 ## 素材
 
-`assets/` 里的贴图来自「催眠APP · 结算页 ZoneAnalysis 复原包」（角色立绘、部位图标、九宫格面板、道具图标、背景）。
-`docs/` 里是设计稿，`za_rect.json` 那份坐标表在原始素材包里，本仓库没有收录。
+`assets/` 里的贴图来自「催眠APP · 结算页 ZoneAnalysis 复原包」，共 27 张：
+**12 张已被代码引用，15 张是给后续 UI 预留的**。清单与引用状态见 [`docs/assets.md`](docs/assets.md)。
+
+原始素材包里的 `za_rect.json`（136 个 Unity 节点坐标）和视觉基准图没有收进仓库——目前立绘热区用的是估算坐标。
 
 ---
 

@@ -26,7 +26,7 @@
     "docs/*"
   ],
   "scripts": {
-    "test": "node --test test/state.test.mjs",
+    "test": "node --test test/state.test.mjs test/smoke.test.mjs",
     "check": "node --check index.js && node --check client.js",
     "prompt": "node scripts/dump-prompt.mjs"
   },

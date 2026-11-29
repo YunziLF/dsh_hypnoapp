@@ -1,0 +1,11 @@
+# 图片按二进制处理，避免 diff 把 PNG 当文本
+*.png binary
+*.jpg binary
+*.webp binary
+
+# 文本统一 LF（Windows 上也不会写进 CRLF）
+*.js   text eol=lf
+*.mjs  text eol=lf
+*.json text eol=lf
+*.md   text eol=lf
+*.yml  text eol=lf
