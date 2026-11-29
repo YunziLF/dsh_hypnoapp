@@ -191,6 +191,18 @@ test('路径编解码：会话目录名 ↔ 工作区路径', async () => {
   assert.equal(decodeWorkspaceName('not-a-workspace'), '')
 })
 
+test('会话 id 归一化：带不带 session- 前缀算同一个', async () => {
+  const { sessionKey, sessionInScope } = await import('../lib/scope.js')
+  assert.equal(sessionKey('session-abc-123'), 'abc-123')
+  assert.equal(sessionKey('abc-123'), 'abc-123')
+  assert.equal(sessionKey('qq-dm-3481222068'), 'qq-dm-3481222068')
+  // 名单里两种写法都能命中
+  const scope = { enabled: true, workspaces: [], sessions: ['session-abc-123'], mode: 'any' }
+  assert.equal(sessionInScope('abc-123', scope), true)
+  assert.equal(sessionInScope('session-abc-123', scope), true)
+  assert.equal(sessionInScope('abc-999', scope), false)
+})
+
 test('HTTP：未知 mode / zone / method / kind 都是 400', async () => {
   await withEnv(async (env) => {
     const act = env.routes.find((route) => route.path.endsWith('/act'))

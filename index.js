@@ -18,7 +18,7 @@ import {
 } from './lib/state.js'
 import { promptOf, isEmpty } from './lib/prompt.js'
 import {
-  readScope, agentInScope, scopePayload, writeScope, normalize, SCOPE_FILE,
+  readScope, agentInScope, scopePayload, writeScope, normalize, sessionKey, SCOPE_FILE,
 } from './lib/scope.js'
 import * as bridge from './lib/bridge.js'
 import { MODES, MODE_KEYS } from './lib/modes.js'
@@ -79,15 +79,111 @@ function currentDir() {
 
 /** 某个会话属于哪个工作区。拿不到就返回空串。 */
 function workspaceOfSession(sessionId) {
-  const id = String(sessionId || '')
-  if (!id) return ''
+  const key = sessionKey(sessionId)
+  if (!key) return ''
   try {
     const { workspaces } = listTargets(HOME)
     for (const item of workspaces) {
-      if ((item.sessions || []).some((session) => session.id === id)) return item.path
+      if ((item.sessions || []).some((session) => sessionKey(session.id) === key)) return item.path
     }
   } catch {}
   return ''
+}
+
+/* ------------------------------------------------------------------ 会话名 */
+
+/** 会话标题：先问 sessionTitle 服务，取不到再退回可读标签。 */
+function titleOf(ctx, id) {
+  try {
+    const titleService = ctx.get('sessionTitle')
+    if (titleService && typeof titleService.get === 'function') {
+      const session = ctx.get('sessions')?.get?.(id)
+      if (session) {
+        const snapshot = titleService.get(session)
+        const title = String(snapshot?.title ?? '').trim()
+        if (title) return title
+      }
+    }
+  } catch {}
+  return ''
+}
+
+/** 没有标题时的可读名字，总比一串 uuid 强。 */
+function sessionLabel(id) {
+  const raw = String(id ?? '')
+  if (raw.startsWith('qq-dm-')) return `QQ 私聊 ${raw.slice(6)}`
+  if (raw.startsWith('qq-group-')) return `QQ 群 ${raw.slice(9)}`
+  const bare = sessionKey(raw)
+  return bare ? `对话 ${bare.slice(0, 8)}` : '对话'
+}
+
+/**
+ * 汇总「可选的工作区与会话」。
+ *
+ * 三路合并（缺一路都会漏）：
+ *   ① 磁盘：~/.dsh/sessions 下的目录——关掉标签页也还在，且知道归属哪个工作区
+ *   ② 服务：ctx.sessions.list() / ctx.agents.list()——知道哪些此刻活着
+ *   ③ 标题：ctx.sessionTitle——让列表能被人认出来
+ * 再按 workspaceRegistry.archivedSessionIds 剔掉归档会话。
+ */
+function describeTargets(ctx) {
+  const disk = listTargets(HOME)
+
+  const liveKeys = new Set()
+  try {
+    const sessions = ctx.get('sessions')
+    const list = typeof sessions?.list === 'function' ? sessions.list() || [] : []
+    for (const item of list) {
+      const id = item?.id ?? item?.sessionId
+      if (id) liveKeys.add(sessionKey(id))
+    }
+  } catch {}
+  try {
+    const agents = ctx.get('agents')
+    const list = typeof agents?.list === 'function' ? agents.list() || [] : []
+    for (const agent of list) {
+      const id = agent?.id ?? agent?.session?.id
+      if (id) liveKeys.add(sessionKey(id))
+    }
+  } catch {}
+
+  const archived = new Set()
+  try {
+    const registry = ctx.get('workspaceRegistry')
+    for (const id of registry?.archivedSessionIds || []) archived.add(sessionKey(id))
+  } catch {}
+
+  const scope = readScope()
+  const checked = new Set((scope.sessions || []).map(sessionKey))
+
+  return disk.workspaces.map((item) => ({
+    path: item.path,
+    name: item.name,
+    label: item.path.split('\\').filter(Boolean).slice(-1)[0] || item.path,
+    lastActiveAt: item.lastActiveAt,
+    inScope: (scope.workspaces || []).some((root) => normalize(root) === normalize(item.path)),
+    sessions: item.sessions
+      .filter((session) => {
+        const key = sessionKey(session.id)
+        // 归档且没勾着的：不列（勾了也不会生效），勾着的留着好让人取消
+        return !archived.has(key) || checked.has(key)
+      })
+      .slice(0, 60)
+      .map((session) => {
+        const key = sessionKey(session.id)
+        const title = titleOf(ctx, session.id)
+        return {
+          id: session.id,
+          key,
+          title: title || sessionLabel(session.id),
+          hasTitle: Boolean(title),
+          lastActiveAt: session.lastActiveAt,
+          live: liveKeys.has(key),
+          archived: archived.has(key),
+          inScope: checked.has(key),
+        }
+      }),
+  }))
 }
 
 /* ------------------------------------------------------------------ 存储 */
@@ -417,7 +513,7 @@ export function apply(ctx) {
         if (!isLoopback(req)) return sendJson(res, 403, { ok: false, error: 'loopback only' })
         if (req.method !== 'GET') return sendJson(res, 405, { ok: false, error: 'method-not-allowed' })
         const scope = readScope()
-        const { workspaces } = listTargets(HOME)
+        const currentKey = sessionKey(lastActive.sessionId)
         sendJson(res, 200, {
           ok: true,
           current: {
@@ -427,16 +523,10 @@ export function apply(ctx) {
             // 当前会话是否已经在名单里
             inScope: agentInScope({ dir: lastActive.dir, sessionId: lastActive.sessionId }, scope),
           },
-          workspaces: workspaces.map((item) => ({
-            path: item.path,
-            name: item.name,
-            label: item.path.split('\\').filter(Boolean).slice(-1)[0] || item.path,
-            lastActiveAt: item.lastActiveAt,
-            sessions: item.sessions.slice(0, 50),
-            inScope: (scope.workspaces || []).some((root) => normalize(root) === normalize(item.path)),
-          })),
+          workspaces: describeTargets(ctx),
           scope,
           scopeFile: SCOPE_FILE,
+          currentKey,
         })
       },
     },

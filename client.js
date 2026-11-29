@@ -55,6 +55,8 @@ window.__ModuleLoader__.load({
       'settings.workspaces': '工作区（勾选即生效）',
       'settings.sessions': '会话（勾选即对单个对话生效）',
       'settings.sessionsUnit': '个会话',
+      'settings.live': '活跃中',
+      'settings.archived': '已归档',
       'settings.noWorkspaces': '还没读到任何工作区：先在 DSH 里打开过一次对话',
       'settings.noSessions': '还没有会话记录',
       'settings.on': '生效中',
@@ -151,6 +153,8 @@ window.__ModuleLoader__.load({
       'settings.workspaces': 'Workspaces (check to enable)',
       'settings.sessions': 'Sessions (check to target one chat)',
       'settings.sessionsUnit': 'sessions',
+      'settings.live': 'live',
+      'settings.archived': 'archived',
       'settings.noWorkspaces': 'No workspace yet - open a chat in DSH once',
       'settings.noSessions': 'no sessions yet',
       'settings.on': 'active',
@@ -769,13 +773,18 @@ window.__ModuleLoader__.load({
                   .map((s) => h('label', { key: s.id, className: 'he-pick-row' },
                     h('input', {
                       type: 'checkbox',
-                      checked: selList.includes(s.id),
-                      onChange: () => setSelList((list) => list.includes(s.id)
+                      checked: selList.includes(s.id) || s.inScope === true,
+                      onChange: () => setSelList((list) => (list.includes(s.id)
                         ? list.filter((value) => value !== s.id)
-                        : [...list, s.id]),
+                        : [...list, s.id])),
                     }),
-                    h('span', { className: 'he-pick-name' }, s.id),
-                    h('span', { className: 'he-pick-path' }, ago(s.lastActiveAt, tr)),
+                    h('span', { className: 'he-pick-name', title: s.id }, s.title || s.id),
+                    h('span', { className: 'he-pick-path' },
+                      [
+                        s.live ? tr('settings.live') : '',
+                        ago(s.lastActiveAt, tr),
+                        s.archived ? tr('settings.archived') : '',
+                      ].filter(Boolean).join(' · ')),
                   )),
           ),
         ),
