@@ -343,6 +343,17 @@ function listAssets() {
   return assetNames
 }
 
+/**
+ * 四种模式是**互斥**的（原作里它们是同一个 APP 的四个功能，一次只能开一个）。
+ * 开某个之前先把其它的关掉，避免出现两个模式同时挂在提示词里。
+ */
+function switchMode(profile, now, modeKey) {
+  for (const key of MODE_KEYS) {
+    if (key !== modeKey && profile.modes[key].on) toggleMode(profile, now, key, false)
+  }
+  if (!profile.modes[modeKey].on) toggleMode(profile, now, modeKey, true)
+}
+
 /* ------------------------------------------------------------------ 插件 */
 
 /** 必须等 systemPrompt 就绪：apply 里第一件事就是往它上面挂 context。 */
@@ -568,13 +579,15 @@ export function apply(ctx) {
           let outcome = { ok: true }
           if (body.kind === 'toggle') {
             if (!MODE_KEYS.includes(body.mode)) return { status: 400, body: { ok: false, error: 'unknown-mode' } }
-            outcome = toggleMode(profile, now, body.mode, body.on !== false)
-            if (body.mode === 'hypnosis' && body.on === false) {
-              bridge.pushEvent(profile.settings, 'hypnosisLatched', {}).catch(() => {})
-            } else if (body.mode === 'hypnosis' && body.on) {
-              strengthBump(profile, now, 'hypnosis', body.strength)
-            } else if (body.on !== false) {
+            if (body.on === false) {
+              outcome = toggleMode(profile, now, body.mode, false)
+              if (body.mode === 'hypnosis') {
+                bridge.pushEvent(profile.settings, 'hypnosisLatched', {}).catch(() => {})
+              }
+            } else {
+              switchMode(profile, now, body.mode)
               strengthBump(profile, now, body.mode, body.strength)
+              outcome = { ok: true }
             }
           } else if (body.kind === 'touch') {
             if (!ZONE_MAP[body.zone]) return { status: 400, body: { ok: false, error: 'unknown-zone' } }
@@ -584,22 +597,20 @@ export function apply(ctx) {
           } else if (body.kind === 'obey') {
             outcome = obey(profile, now, body.command)
           } else if (body.kind === 'launch') {
-            // 启动键：一次点下去，把选中的模式一起开起来（或一起关掉）
+            // 启动键：开一个，同时把其它模式关掉（四模式互斥）
             const wanted = Array.isArray(body.modes)
               ? body.modes.filter((key) => MODE_KEYS.includes(key))
               : []
-            if (wanted.length === 0) return { status: 400, body: { ok: false, error: 'no-modes' } }
-            const turningOff = body.on === false
-            const strength = Number(body.strength) || 3
-            for (const key of wanted) {
-              if (turningOff) {
-                if (profile.modes[key].on) toggleMode(profile, now, key, false)
-              } else {
-                if (!profile.modes[key].on) toggleMode(profile, now, key, true)
-                strengthBump(profile, now, key, strength)
-              }
+            const picked = wanted[0] || (MODE_KEYS.includes(body.mode) ? body.mode : '')
+            if (!picked) return { status: 400, body: { ok: false, error: 'no-modes' } }
+            if (body.on === false) {
+              if (profile.modes[picked].on) toggleMode(profile, now, picked, false)
+              outcome = { ok: true, launched: [picked], on: false }
+            } else {
+              switchMode(profile, now, picked)
+              strengthBump(profile, now, picked, Number(body.strength) || 3)
+              outcome = { ok: true, launched: [picked], on: true }
             }
-            outcome = { ok: true, launched: wanted, on: !turningOff }
           } else if (body.kind === 'climax') {
             outcome = climax(profile, now, null, String(body.cause || '强制').slice(0, 40))
           } else {

@@ -205,29 +205,34 @@ test('会话 id 归一化：带不带 session- 前缀算同一个', async () => 
   assert.equal(sessionInScope('abc-999', scope), false)
 })
 
-test('HTTP：启动键一次点亮多个模式，也能一起解除', async () => {
+test('HTTP：启动键互斥——开一个会关掉别的', async () => {
   await withEnv(async (env) => {
     const act = env.routes.find((route) => route.path.endsWith('/act'))
 
-    const on = makeRes()
+    const first = makeRes()
     await act.handler(makeReq('POST', `/dsh-hypno-api/act${url}`, {
-      kind: 'launch', modes: ['hypnosis', 'paralysis'], strength: 4,
-    }), on)
-    assert.equal(on.statusCode, 200)
-    const lit = JSON.parse(on.body)
-    assert.equal(lit.modes.hypnosis.on, true)
-    assert.equal(lit.modes.paralysis.on, true)
-    assert.ok(lit.modes.hypnosis.progress > 0)
-    assert.ok(lit.modes.paralysis.progress > 0)
-    assert.equal(lit.modes.heat.on, false, '没选中的不该被点亮')
+      kind: 'launch', modes: ['hypnosis'], strength: 4,
+    }), first)
+    assert.equal(first.statusCode, 200)
+    const a = JSON.parse(first.body)
+    assert.equal(a.modes.hypnosis.on, true)
+    assert.ok(a.modes.hypnosis.progress > 0)
+
+    // 换一个：催眠应当被自动解除
+    const second = makeRes()
+    await act.handler(makeReq('POST', `/dsh-hypno-api/act${url}`, {
+      kind: 'launch', modes: ['paralysis'], strength: 3,
+    }), second)
+    const b = JSON.parse(second.body)
+    assert.equal(b.modes.paralysis.on, true)
+    assert.equal(b.modes.hypnosis.on, false, '互斥：旧模式应被关掉')
+    assert.equal(b.modes.heat.on, false)
 
     const off = makeRes()
     await act.handler(makeReq('POST', `/dsh-hypno-api/act${url}`, {
-      kind: 'launch', modes: ['hypnosis', 'paralysis'], on: false,
+      kind: 'launch', modes: ['paralysis'], on: false,
     }), off)
-    const dark = JSON.parse(off.body)
-    assert.equal(dark.modes.hypnosis.on, false)
-    assert.equal(dark.modes.paralysis.on, false)
+    assert.equal(JSON.parse(off.body).modes.paralysis.on, false)
 
     const bad = makeRes()
     await act.handler(makeReq('POST', `/dsh-hypno-api/act${url}`, { kind: 'launch', modes: [] }), bad)

@@ -25,11 +25,15 @@ window.__ModuleLoader__.load({
       'mode.off': '未施加',
       'mode.enter': '施加',
       'mode.exit': '解除',
-      'launch.hint': '先点模式（可多选），再按下面的圆钮启动',
+      'launch.hint': '四种模式互斥：点一个，再按下面的圆钮启动',
       'launch.pick': '还没选模式',
       'launch.done': '已启动',
       'launch.climax': '强制高潮',
       'launch.climaxDone': '高潮了',
+      'tip.hypnosis': '弱化意识，使其听从任何指示',
+      'tip.paralysis': '保留意识的情况下控制身体的行动',
+      'tip.rewrite': '篡改替换对常识的认识',
+      'tip.heat': '将身体和意识都变得淫乱',
       'stage.idle': '未施加',
       'stage.entering': '起效中',
       'stage.latched': '唯命是从',
@@ -136,11 +140,15 @@ window.__ModuleLoader__.load({
       'mode.off': 'idle',
       'mode.enter': 'Apply',
       'mode.exit': 'Release',
-      'launch.hint': 'Pick modes (multi-select), then press the round button',
+      'launch.hint': 'Modes are exclusive: pick one, then press the round button',
       'launch.pick': 'no mode picked',
       'launch.done': 'started',
       'launch.climax': 'Force climax',
       'launch.climaxDone': 'climax',
+      'tip.hypnosis': 'Weaken her awareness so she follows any instruction',
+      'tip.paralysis': 'Freeze the body while keeping the mind awake',
+      'tip.rewrite': 'Rewrite what she takes for granted',
+      'tip.heat': 'Make body and mind equally lewd',
       'stage.idle': 'idle',
       'stage.entering': 'taking hold',
       'stage.latched': 'obedient',
@@ -801,32 +809,36 @@ window.__ModuleLoader__.load({
     /** 第一页：左边选模式 + 启动键，右边立绘和热区。 */
     function StageOverview({ view, tr, onToggle, onStrength, onTouch, onLaunch, onRelease, onClimax, busy }) {
       const [sheet, setSheet] = React.useState(null)
-      const [selected, setSelected] = React.useState([])
+      const [picked, setPicked] = React.useState(null)
       const modes = view?.modes || {}
       const zones = view?.zones || {}
       const meta = view?.meta || {}
       const methods = meta.methods || []
       const zoneOf = (key) => (meta.zones || []).find((item) => item.key === key) || { key, zh: key, icon: 'icon_hand.png' }
       const dataOf = (key) => zones[key] || { level: 0, ecstasy: 0, sensitivity: 0 }
-      const toggleSelect = (key) => setSelected((list) => (list.includes(key)
-        ? list.filter((item) => item !== key)
-        : [...list, key]))
+
+      // 已经有模式开着的话，选择格先指向它
+      React.useEffect(() => {
+        if (picked) return
+        const active = MODE_ORDER.find((key) => modes[key]?.on)
+        if (active) setPicked(active)
+      }, [modes, picked])
 
       return h('div', { className: 'he-stage' },
         h('div', { className: 'he-stage-modes' },
           h('div', { className: 'he-stage-hint' }, tr('launch.hint')),
-          h(ModePicker, { modes, selected, onSelect: toggleSelect, tr }),
+          h(ModePicker, {
+            modes,
+            picked,
+            onPick: (key) => setPicked((current) => (current === key ? null : key)),
+            tr,
+          }),
           h(LaunchPad, {
             modes,
-            selected,
+            picked,
             tr,
-            onLaunch: (list) => {
-              onLaunch(list)
-              setSelected(list)
-            },
-            onRelease: (list) => {
-              onRelease(list)
-            },
+            onLaunch,
+            onRelease,
             onClimax,
             busy,
           }),
@@ -873,12 +885,12 @@ window.__ModuleLoader__.load({
 
     const MODE_ORDER = ['hypnosis', 'paralysis', 'rewrite', 'heat']
 
-    /** 黄框：四个模式的选择格，点一下选中/取消。 */
-    function ModePicker({ modes, selected, onSelect, tr }) {
+    /** 黄框：四个模式的选择格，互斥——点一个就是选它。 */
+    function ModePicker({ modes, picked, onPick, tr }) {
       return h('div', { className: 'he-mp' },
         MODE_ORDER.map((key) => {
           const data = modes[key] || {}
-          const sel = selected.includes(key)
+          const sel = picked === key
           const pips = Math.round((data.progress || 0) / 10)
           return h('button', {
             key,
@@ -886,7 +898,8 @@ window.__ModuleLoader__.load({
             'data-sel': sel ? 'true' : 'false',
             'data-on': data.on ? 'true' : 'false',
             style: { '--accent': ACCENT[key] },
-            onClick: () => onSelect(key),
+            title: tr(`tip.${key}`),
+            onClick: () => onPick(key),
           },
             h('span', { className: 'he-mp-name' }, tr(`mode.${key}`)),
             h('span', { className: 'he-mp-pips' },
@@ -898,17 +911,16 @@ window.__ModuleLoader__.load({
     }
 
     /** 蓝圈启动键 + 红虚线 ON/OFF。 */
-    function LaunchPad({ modes, selected, tr, onLaunch, onRelease, onClimax, busy }) {
-      const list = selected.length ? selected : []
-      const anyOn = list.some((key) => modes[key]?.on)
-      const label = list.length ? list.map((key) => tr(`mode.${key}`)).join(' + ') : tr('launch.pick')
-      const ready = list.length > 0 && !busy
+    function LaunchPad({ modes, picked, tr, onLaunch, onRelease, onClimax, busy }) {
+      const anyOn = picked ? Boolean(modes[picked]?.on) : false
+      const label = picked ? tr(`mode.${picked}`) : tr('launch.pick')
+      const ready = Boolean(picked) && !busy
       return h('div', { className: 'he-pad' },
         h('button', {
           className: 'he-pad-btn',
           'data-on': anyOn ? 'true' : 'false',
           disabled: !ready,
-          onClick: () => onLaunch(list),
+          onClick: () => onLaunch(picked),
           title: label,
         },
           h('span', { className: 'he-pad-arrow' }, '\u2191'),
@@ -920,8 +932,8 @@ window.__ModuleLoader__.load({
         h('div', { className: 'he-pad-actions' },
           h('button', {
             className: 'he-btn',
-            disabled: busy || !list.length,
-            onClick: () => onRelease(list),
+            disabled: busy || !picked,
+            onClick: () => onRelease(picked),
           }, tr('mode.exit')),
           h('button', {
             className: 'he-btn',
@@ -1297,12 +1309,12 @@ window.__ModuleLoader__.load({
         return res
       }, tr('settings.saved'))
       const onReset = () => run(() => post('/reset', { confirm: true }), tr('settings.reset'))
-      const onLaunch = (list) => run(
-        () => post('/act', { kind: 'launch', modes: list, strength: 3 }),
+      const onLaunch = (mode) => run(
+        () => post('/act', { kind: 'launch', modes: mode ? [mode] : [], strength: 3 }),
         tr('launch.done'),
       )
-      const onRelease = (list) => run(
-        () => post('/act', { kind: 'launch', modes: list, on: false }),
+      const onRelease = (mode) => run(
+        () => post('/act', { kind: 'launch', modes: mode ? [mode] : [], on: false }),
         tr('mode.exit'),
       )
       const onClimax = () => run(() => post('/act', { kind: 'climax' }), tr('launch.climaxDone'))

@@ -297,6 +297,31 @@ test('提示词：封存窗口内出现失忆那句，过期后消失', () => {
   assert.ok(!after.includes('记不清'))
 })
 
+test('互斥：脏数据里同时开着多个模式，只留优先级最高的一个', () => {
+  const state = hydrate({
+    modes: {
+      hypnosis: { on: true, progress: 50 },
+      paralysis: { on: true, progress: 30 },
+      heat: { on: true, progress: 20 },
+    },
+  }, T0)
+  const live = MODE_KEYS.filter((key) => state.modes[key].on)
+  assert.equal(live.length, 1)
+  assert.equal(live[0], 'hypnosis')
+})
+
+test('互斥：提示词里只会出现一条模式约束', () => {
+  const state = createState(T0)
+  state.modes.hypnosis.on = true
+  state.modes.hypnosis.progress = 70
+  state.modes.hypnosis.stage = 'latched'
+  state.modes.heat.on = true
+  state.modes.heat.progress = 40
+  const text = promptOf(state, T0)
+  const hits = ['【唯命是从】', '【发情】', '【麻痹】', '【常识篡改】'].filter((tag) => text.includes(tag))
+  assert.equal(hits.length, 1, `实际命中：${hits.join(',')}`)
+})
+
 test('视图：形状稳定，供前端直接用', () => {
   const state = createState(T0)
   toggleMode(state, T0, 'rewrite', true)
