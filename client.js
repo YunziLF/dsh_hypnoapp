@@ -25,6 +25,11 @@ window.__ModuleLoader__.load({
       'mode.off': '未施加',
       'mode.enter': '施加',
       'mode.exit': '解除',
+      'launch.hint': '先点模式（可多选），再按下面的圆钮启动',
+      'launch.pick': '还没选模式',
+      'launch.done': '已启动',
+      'launch.climax': '强制高潮',
+      'launch.climaxDone': '高潮了',
       'stage.idle': '未施加',
       'stage.entering': '起效中',
       'stage.latched': '唯命是从',
@@ -131,6 +136,11 @@ window.__ModuleLoader__.load({
       'mode.off': 'idle',
       'mode.enter': 'Apply',
       'mode.exit': 'Release',
+      'launch.hint': 'Pick modes (multi-select), then press the round button',
+      'launch.pick': 'no mode picked',
+      'launch.done': 'started',
+      'launch.climax': 'Force climax',
+      'launch.climaxDone': 'climax',
       'stage.idle': 'idle',
       'stage.entering': 'taking hold',
       'stage.latched': 'obedient',
@@ -290,8 +300,42 @@ window.__ModuleLoader__.load({
     /* ---- 第一页：左模式 + 右立绘 ---- */
     .he-stage{display:flex;gap:18px;align-items:flex-start}
     @media (max-width:860px){.he-stage{flex-direction:column-reverse}}
-    .he-stage-modes{flex:0 0 280px;display:flex;flex-direction:column;gap:10px}
+    .he-stage-modes{flex:0 0 300px;display:flex;flex-direction:column;gap:10px}
     @media (max-width:860px){.he-stage-modes{flex:none;width:100%}}
+    .he-stage-hint{font-size:11px;color:#7c828d}
+    /* 黄框：模式选择格 */
+    .he-mp{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+    .he-mp-cell{display:flex;flex-direction:column;gap:5px;align-items:flex-start;
+      background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.12);
+      border-radius:9px;padding:8px 9px;cursor:pointer;text-align:left;
+      transition:border-color .15s ease,background .15s ease}
+    .he-mp-cell:hover{background:rgba(255,255,255,.07)}
+    .he-mp-cell[data-sel="true"]{border-color:var(--accent);background:rgba(255,255,255,.08);
+      box-shadow:0 0 0 1px var(--accent) inset}
+    .he-mp-cell[data-on="true"] .he-mp-name{color:var(--accent)}
+    .he-mp-name{font-size:12px;color:#c9cdd4}
+    .he-mp-pips{display:flex;gap:2px}
+    .he-mp-pips i{width:8px;height:3px;border-radius:2px;background:rgba(255,255,255,.12)}
+    .he-mp-pips i[data-on="true"]{background:var(--accent)}
+    /* 蓝圈启动 + 红虚线状态 */
+    .he-pad{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 0 4px}
+    .he-pad-btn{width:86px;height:86px;border-radius:50%;cursor:pointer;
+      border:1.5px solid rgba(111,195,201,.55);background:radial-gradient(circle at 50% 35%,
+      rgba(111,195,201,.22),rgba(111,195,201,.05) 70%);
+      display:flex;align-items:center;justify-content:center;
+      transition:transform .12s ease,box-shadow .2s ease,border-color .2s ease}
+    .he-pad-btn:hover:not(:disabled){transform:scale(1.04);box-shadow:0 0 18px rgba(111,195,201,.35)}
+    .he-pad-btn:disabled{opacity:.4;cursor:default}
+    .he-pad-btn[data-on="true"]{border-color:rgba(111,195,201,.95);
+      box-shadow:0 0 22px rgba(111,195,201,.45)}
+    .he-pad-arrow{font-size:26px;line-height:1;color:#9fd6da}
+    .he-pad-state{min-width:64px;padding:2px 12px;border-radius:20px;text-align:center;
+      font-size:11px;letter-spacing:1.4px;color:#8b929e;
+      border:1px dashed rgba(255,255,255,.35)}
+    .he-pad-state[data-on="true"]{color:#7fd6a8;border-style:solid;
+      border-color:rgba(127,214,168,.8);background:rgba(127,214,168,.1)}
+    .he-pad-label{font-size:11px;color:#8b929e;text-align:center;min-height:16px}
+    .he-pad-actions{display:flex;gap:8px;margin-top:2px}
     .he-sm{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.09);
       border-radius:11px;padding:9px 11px;transition:border-color .2s ease}
     .he-sm[data-on="true"]{border-color:var(--accent);box-shadow:0 0 0 1px rgba(255,255,255,.02) inset}
@@ -754,27 +798,38 @@ window.__ModuleLoader__.load({
       )
     }
 
-    /** 第一页：左边四个模式，右边立绘和热区。 */
-    function StageOverview({ view, tr, onToggle, onStrength, onTouch, busy }) {
+    /** 第一页：左边选模式 + 启动键，右边立绘和热区。 */
+    function StageOverview({ view, tr, onToggle, onStrength, onTouch, onLaunch, onRelease, onClimax, busy }) {
       const [sheet, setSheet] = React.useState(null)
+      const [selected, setSelected] = React.useState([])
       const modes = view?.modes || {}
       const zones = view?.zones || {}
       const meta = view?.meta || {}
       const methods = meta.methods || []
       const zoneOf = (key) => (meta.zones || []).find((item) => item.key === key) || { key, zh: key, icon: 'icon_hand.png' }
       const dataOf = (key) => zones[key] || { level: 0, ecstasy: 0, sensitivity: 0 }
+      const toggleSelect = (key) => setSelected((list) => (list.includes(key)
+        ? list.filter((item) => item !== key)
+        : [...list, key]))
 
       return h('div', { className: 'he-stage' },
         h('div', { className: 'he-stage-modes' },
-          ['hypnosis', 'paralysis', 'rewrite', 'heat'].map((key) => h(StageMode, {
-            key,
-            modeKey: key,
-            mode: { ...modes[key], accent: ACCENT[key] },
+          h('div', { className: 'he-stage-hint' }, tr('launch.hint')),
+          h(ModePicker, { modes, selected, onSelect: toggleSelect, tr }),
+          h(LaunchPad, {
+            modes,
+            selected,
             tr,
-            onToggle,
-            onStrength,
+            onLaunch: (list) => {
+              onLaunch(list)
+              setSelected(list)
+            },
+            onRelease: (list) => {
+              onRelease(list)
+            },
+            onClimax,
             busy,
-          })),
+          }),
         ),
         h('div', { className: 'he-stage-figure' },
           h('img', { className: 'he-figure-img', src: artUrl('whale_body.png'), alt: '' }),
@@ -816,40 +871,64 @@ window.__ModuleLoader__.load({
       )
     }
 
-    /** 左侧那张模式卡：黄框的位置，带 ON/OFF 和驱动按钮。 */
-    function StageMode({ modeKey, mode, tr, onToggle, onStrength, busy }) {
-      const on = !!mode?.on
-      const stage = mode?.stage
-      const progress = Math.round(mode?.progress || 0)
-      const accent = mode?.accent || '#6fc3c9'
-      return h('div', { className: 'he-sm', 'data-on': on ? 'true' : 'false', style: { '--accent': accent } },
-        h('div', { className: 'he-sm-top' },
-          h('span', { className: 'he-sm-name' }, tr(`mode.${modeKey}`)),
-          h('span', { className: 'he-sm-badge' }, on ? 'ON' : 'OFF'),
+    const MODE_ORDER = ['hypnosis', 'paralysis', 'rewrite', 'heat']
+
+    /** 黄框：四个模式的选择格，点一下选中/取消。 */
+    function ModePicker({ modes, selected, onSelect, tr }) {
+      return h('div', { className: 'he-mp' },
+        MODE_ORDER.map((key) => {
+          const data = modes[key] || {}
+          const sel = selected.includes(key)
+          const pips = Math.round((data.progress || 0) / 10)
+          return h('button', {
+            key,
+            className: 'he-mp-cell',
+            'data-sel': sel ? 'true' : 'false',
+            'data-on': data.on ? 'true' : 'false',
+            style: { '--accent': ACCENT[key] },
+            onClick: () => onSelect(key),
+          },
+            h('span', { className: 'he-mp-name' }, tr(`mode.${key}`)),
+            h('span', { className: 'he-mp-pips' },
+              Array.from({ length: 10 }, (_, i) => h('i', { key: i, 'data-on': pips > i ? 'true' : 'false' })),
+            ),
+          )
+        }),
+      )
+    }
+
+    /** 蓝圈启动键 + 红虚线 ON/OFF。 */
+    function LaunchPad({ modes, selected, tr, onLaunch, onRelease, onClimax, busy }) {
+      const list = selected.length ? selected : []
+      const anyOn = list.some((key) => modes[key]?.on)
+      const label = list.length ? list.map((key) => tr(`mode.${key}`)).join(' + ') : tr('launch.pick')
+      const ready = list.length > 0 && !busy
+      return h('div', { className: 'he-pad' },
+        h('button', {
+          className: 'he-pad-btn',
+          'data-on': anyOn ? 'true' : 'false',
+          disabled: !ready,
+          onClick: () => onLaunch(list),
+          title: label,
+        },
+          h('span', { className: 'he-pad-arrow' }, '\u2191'),
         ),
-        h('div', { className: 'he-sm-stage' },
-          modeKey === 'hypnosis'
-            ? tr(`stage.${stage || 'idle'}`)
-            : on ? tr('mode.on') : tr('mode.off'),
+        h('div', { className: 'he-pad-state', 'data-on': anyOn ? 'true' : 'false' },
+          anyOn ? 'ON' : 'OFF',
         ),
-        h('div', { className: 'he-sm-bar' }, h('i', { style: { width: `${progress}%` } })),
-        h('div', { className: 'he-sm-actions' },
+        h('div', { className: 'he-pad-label' }, label),
+        h('div', { className: 'he-pad-actions' },
           h('button', {
             className: 'he-btn',
-            'data-primary': on ? 'false' : 'true',
-            'data-danger': on ? 'true' : 'false',
+            disabled: busy || !list.length,
+            onClick: () => onRelease(list),
+          }, tr('mode.exit')),
+          h('button', {
+            className: 'he-btn',
+            'data-danger': 'true',
             disabled: busy,
-            onClick: () => onToggle(modeKey, !on),
-          }, on ? tr('mode.exit') : tr('mode.enter')),
-          h('div', { className: 'he-sm-strength' },
-            [1, 2, 3, 4, 5].map((level) => h('button', {
-              key: level,
-              className: 'he-pip',
-              disabled: busy || !on,
-              onClick: () => onStrength(modeKey, level),
-              title: `${tr('field.progress')} +${level}`,
-            }, String(level))),
-          ),
+            onClick: onClimax,
+          }, tr('launch.climax')),
         ),
       )
     }
@@ -1218,6 +1297,15 @@ window.__ModuleLoader__.load({
         return res
       }, tr('settings.saved'))
       const onReset = () => run(() => post('/reset', { confirm: true }), tr('settings.reset'))
+      const onLaunch = (list) => run(
+        () => post('/act', { kind: 'launch', modes: list, strength: 3 }),
+        tr('launch.done'),
+      )
+      const onRelease = (list) => run(
+        () => post('/act', { kind: 'launch', modes: list, on: false }),
+        tr('mode.exit'),
+      )
+      const onClimax = () => run(() => post('/act', { kind: 'climax' }), tr('launch.climaxDone'))
 
       /** 把「当前对话」一键加进名单，保留已有条目。 */
       const addCurrent = (targets) => run(async () => {
@@ -1237,7 +1325,7 @@ window.__ModuleLoader__.load({
         return res
       }, tr('state.added'))
 
-      return { busy, run, onToggle, onStrength, onTouch, onSave, onScope, onReset, addCurrent }
+      return { busy, run, onToggle, onStrength, onTouch, onSave, onScope, onReset, addCurrent, onLaunch, onRelease, onClimax }
     }
 
     function PanelPage({ t }) {
@@ -1245,7 +1333,7 @@ window.__ModuleLoader__.load({
       const { view, setView, scope, targets, error, flash, say, refresh, loadScope, loadTargets } = usePanel()
       const [tab, setTab] = React.useState('overview')
       const [selected, setSelected] = React.useState(null)
-      const { busy, onToggle, onStrength, onTouch, onSave, onScope, onReset, addCurrent } = useActions({
+      const { busy, onToggle, onStrength, onTouch, onSave, onScope, onReset, addCurrent, onLaunch, onRelease, onClimax } = useActions({
         tr, setView, say, refresh, loadScope, loadTargets,
       })
 
@@ -1285,7 +1373,7 @@ window.__ModuleLoader__.load({
               )
             : null,
           view && tab === 'overview'
-            ? h(StageOverview, { view, tr, onToggle, onStrength, onTouch, busy })
+            ? h(StageOverview, { view, tr, onToggle, onStrength, onTouch, onLaunch, onRelease, onClimax, busy })
             : null,
           view && tab === 'zones'
             ? h(Zones, { view, tr, selected, setSelected, onTouch, busy })

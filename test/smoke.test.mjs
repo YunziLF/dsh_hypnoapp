@@ -205,6 +205,48 @@ test('会话 id 归一化：带不带 session- 前缀算同一个', async () => 
   assert.equal(sessionInScope('abc-999', scope), false)
 })
 
+test('HTTP：启动键一次点亮多个模式，也能一起解除', async () => {
+  await withEnv(async (env) => {
+    const act = env.routes.find((route) => route.path.endsWith('/act'))
+
+    const on = makeRes()
+    await act.handler(makeReq('POST', `/dsh-hypno-api/act${url}`, {
+      kind: 'launch', modes: ['hypnosis', 'paralysis'], strength: 4,
+    }), on)
+    assert.equal(on.statusCode, 200)
+    const lit = JSON.parse(on.body)
+    assert.equal(lit.modes.hypnosis.on, true)
+    assert.equal(lit.modes.paralysis.on, true)
+    assert.ok(lit.modes.hypnosis.progress > 0)
+    assert.ok(lit.modes.paralysis.progress > 0)
+    assert.equal(lit.modes.heat.on, false, '没选中的不该被点亮')
+
+    const off = makeRes()
+    await act.handler(makeReq('POST', `/dsh-hypno-api/act${url}`, {
+      kind: 'launch', modes: ['hypnosis', 'paralysis'], on: false,
+    }), off)
+    const dark = JSON.parse(off.body)
+    assert.equal(dark.modes.hypnosis.on, false)
+    assert.equal(dark.modes.paralysis.on, false)
+
+    const bad = makeRes()
+    await act.handler(makeReq('POST', `/dsh-hypno-api/act${url}`, { kind: 'launch', modes: [] }), bad)
+    assert.equal(bad.statusCode, 400)
+  })
+})
+
+test('HTTP：强制高潮记一笔', async () => {
+  await withEnv(async (env) => {
+    const act = env.routes.find((route) => route.path.endsWith('/act'))
+    const res = makeRes()
+    await act.handler(makeReq('POST', `/dsh-hypno-api/act${url}`, { kind: 'climax' }), res)
+    assert.equal(res.statusCode, 200)
+    const body = JSON.parse(res.body)
+    assert.equal(body.climax.total, 1)
+    assert.ok(body.logs.some((log) => log.kind === 'climax'))
+  })
+})
+
 test('HTTP：未知 mode / zone / method / kind 都是 400', async () => {
   await withEnv(async (env) => {
     const act = env.routes.find((route) => route.path.endsWith('/act'))

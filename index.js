@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url'
 
 import {
   DEFAULT_SETTINGS, createState, hydrate, advance, viewOf,
-  toggleMode, touchZone, obey, resetState, applySettings, maybePassiveClimax,
+  toggleMode, touchZone, obey, climax, resetState, applySettings, maybePassiveClimax,
 } from './lib/state.js'
 import { promptOf, isEmpty } from './lib/prompt.js'
 import {
@@ -583,6 +583,25 @@ export function apply(ctx) {
             if (profile.modes.paralysis.on) bridge.pushEvent(profile.settings, 'paralysisTouch', {}).catch(() => {})
           } else if (body.kind === 'obey') {
             outcome = obey(profile, now, body.command)
+          } else if (body.kind === 'launch') {
+            // 启动键：一次点下去，把选中的模式一起开起来（或一起关掉）
+            const wanted = Array.isArray(body.modes)
+              ? body.modes.filter((key) => MODE_KEYS.includes(key))
+              : []
+            if (wanted.length === 0) return { status: 400, body: { ok: false, error: 'no-modes' } }
+            const turningOff = body.on === false
+            const strength = Number(body.strength) || 3
+            for (const key of wanted) {
+              if (turningOff) {
+                if (profile.modes[key].on) toggleMode(profile, now, key, false)
+              } else {
+                if (!profile.modes[key].on) toggleMode(profile, now, key, true)
+                strengthBump(profile, now, key, strength)
+              }
+            }
+            outcome = { ok: true, launched: wanted, on: !turningOff }
+          } else if (body.kind === 'climax') {
+            outcome = climax(profile, now, null, String(body.cause || '强制').slice(0, 40))
           } else {
             return { status: 400, body: { ok: false, error: 'unknown-kind' } }
           }
