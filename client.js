@@ -63,6 +63,7 @@ window.__ModuleLoader__.load({
       'settings.modeAll': '两边都要命中',
       'settings.manual': '当前名单',
       'settings.manualHint': '这是勾选结果；直接改文件也可以：~/.dsh/hypno-edu/scope.json',
+      'settings.emptyScope': '已保存：名单是空的，现在哪里都不生效',
       'settings.persona': '人设底色',
       'settings.paren': '括号样式',
       'settings.parenMax': '每轮描写条数',
@@ -158,6 +159,7 @@ window.__ModuleLoader__.load({
       'settings.modeAll': 'both required',
       'settings.manual': 'Current list',
       'settings.manualHint': 'Result of the checkboxes; you can also edit ~/.dsh/hypno-edu/scope.json',
+      'settings.emptyScope': 'saved: the list is empty, nothing is in scope now',
       'settings.persona': 'Persona',
       'settings.paren': 'Parenthesis',
       'settings.parenMax': 'Body notes per reply',
@@ -843,7 +845,8 @@ window.__ModuleLoader__.load({
           const res = await fn()
           if (res?.ok && res.data?.ok !== false) {
             if (res.data?.modes) setView(res.data)
-            if (message) say(message)
+            if (res.data?.warning === 'empty') say(tr('settings.emptyScope'))
+            else if (message) say(message)
             refresh()
           } else if (res?.status === 403) {
             say(tr('state.outOfScope'))

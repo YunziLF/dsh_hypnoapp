@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 冒烟测试：不启动 DSH，用 mock ctx 跑一遍 apply()，
  * 验证 context 注册、路由注册、HTTP 契约、作用域判定。
  */
@@ -252,6 +252,29 @@ test('HTTP：设置与重置', async () => {
     await reset.handler(makeReq('POST', `/dsh-hypno-api/reset${url}`, { confirm: true }), res2)
     assert.equal(res2.statusCode, 200)
     assert.equal(JSON.parse(res2.body).climax.total, 0)
+  })
+})
+
+test('HTTP：可以把名单清空（不是错误，只是哪里都不生效）', async () => {
+  await withEnv(async (env) => {
+    const scopeRoute = env.routes.find((route) => route.path.endsWith('/scope'))
+    const res = makeRes()
+    await scopeRoute.handler(makeReq('POST', '/dsh-hypno-api/scope', {
+      workspaces: [],
+      sessions: [],
+      enabled: true,
+      mode: 'any',
+    }), res)
+    assert.equal(res.statusCode, 200, res.body)
+    const body = JSON.parse(res.body)
+    assert.equal(body.ok, true)
+    assert.equal(body.warning, 'empty')
+    assert.deepEqual(body.scope.workspaces, [])
+
+    const state = env.routes.find((route) => route.path.endsWith('/state'))
+    const after = makeRes()
+    await state.handler(makeReq('GET', `/dsh-hypno-api/state${url}`), after)
+    assert.equal(after.statusCode, 403)
   })
 })
 
