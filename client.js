@@ -52,8 +52,14 @@ window.__ModuleLoader__.load({
       'settings.outScope': '还没加进名单，现在不生效',
       'settings.useCurrentWorkspace': '只对当前工作区生效',
       'settings.useCurrentSession': '只对当前会话生效',
-      'settings.workspaces': '工作区（勾选即生效）',
-      'settings.sessions': '会话（勾选即对单个对话生效）',
+      'settings.scopeWorkspaces': '生效的工作区',
+      'settings.scopeSessions': '生效的对话',
+      'settings.workspacesHint': '勾上后，这个工作区里的所有对话都会受影响',
+      'settings.sessionsHint': '只对这几个对话生效；和工作区是「或」的关系',
+      'settings.checked': '已勾',
+      'settings.currentBadge': '当前',
+      'settings.refresh': '刷新清单',
+      'settings.dead': '没活着',
       'settings.sessionsUnit': '个会话',
       'settings.live': '活跃中',
       'settings.archived': '已归档',
@@ -150,8 +156,14 @@ window.__ModuleLoader__.load({
       'settings.outScope': 'not in scope yet',
       'settings.useCurrentWorkspace': 'Only this workspace',
       'settings.useCurrentSession': 'Only this session',
-      'settings.workspaces': 'Workspaces (check to enable)',
-      'settings.sessions': 'Sessions (check to target one chat)',
+      'settings.scopeWorkspaces': 'Workspaces',
+      'settings.scopeSessions': 'Conversations',
+      'settings.workspacesHint': 'every chat inside these folders is affected',
+      'settings.sessionsHint': 'only these chats; OR-ed with the workspace list',
+      'settings.checked': 'checked',
+      'settings.currentBadge': 'current',
+      'settings.refresh': 'Refresh',
+      'settings.dead': 'offline',
       'settings.sessionsUnit': 'sessions',
       'settings.live': 'live',
       'settings.archived': 'archived',
@@ -341,6 +353,15 @@ window.__ModuleLoader__.load({
     .he-ok{color:#7fd6a8;font-size:11px}
     .he-warn{color:#e0a86c;font-size:11px}
     .he-hint{color:#7c828d;font-size:11px}
+    .he-section{background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08);
+      border-radius:10px;padding:10px 12px;margin-bottom:12px}
+    .he-section-head{display:flex;align-items:baseline;gap:10px;margin-bottom:6px}
+    .he-section-head b{font-size:13px;font-weight:600}
+    .he-section-head span{color:#8b929e;font-size:11px;flex:1}
+    .he-section-head button{flex:none}
+    .he-sum{color:#8b929e;font-size:11px;margin-bottom:6px;word-break:break-all}
+    .he-tag{font-size:10px;padding:0 5px;border-radius:5px;flex:none;
+      background:rgba(111,195,201,.18);border:1px solid rgba(111,195,201,.45);color:#9fd6da}
     .he-pick{display:flex;flex-direction:column;gap:2px;max-height:220px;overflow:auto;
       background:rgba(0,0,0,.22);border:1px solid rgba(255,255,255,.08);border-radius:8px;padding:4px}
     .he-pick-tall{max-height:260px}
@@ -637,7 +658,7 @@ window.__ModuleLoader__.load({
       )
     }
 
-    function Settings({ view, scope, targets, tr, onSave, onScope, onReset, busy }) {
+    function Settings({ view, scope, targets, tr, onSave, onScope, onReset, onRefresh, busy }) {
       const settings = view?.settings || {}
       const [persona, setPersona] = React.useState(settings.personaPreset || 'tsundere')
       const [paren, setParen] = React.useState(settings.parenStyle || '（）')
@@ -742,8 +763,20 @@ window.__ModuleLoader__.load({
             }, tr('settings.useCurrentSession')),
           ),
         ),
-        h('div', { className: 'he-row' },
-          h('label', null, tr('settings.workspaces')),
+        h('div', { className: 'he-section' },
+          h('div', { className: 'he-section-head' },
+            h('b', null, tr('settings.scopeWorkspaces')),
+            h('span', null, tr('settings.workspacesHint')),
+            h('button', {
+              className: 'he-btn',
+              disabled: busy,
+              onClick: () => onRefresh && onRefresh(),
+            }, tr('settings.refresh')),
+          ),
+          h('div', { className: 'he-sum' },
+            `${tr('settings.checked')} ${wsList.length}`,
+            wsList.length ? `：${wsList.map((p) => String(p).split('\\').filter(Boolean).slice(-1)[0]).join('、')}` : '',
+          ),
           h('div', { className: 'he-pick' },
             workspaces.length === 0
               ? h('div', { className: 'he-hint' }, tr('settings.noWorkspaces'))
@@ -751,9 +784,9 @@ window.__ModuleLoader__.load({
                   h('input', {
                     type: 'checkbox',
                     checked: wsList.some((value) => value === item.path),
-                    onChange: () => setWsList((list) => list.some((value) => value === item.path)
+                    onChange: () => setWsList((list) => (list.some((value) => value === item.path)
                       ? list.filter((value) => value !== item.path)
-                      : [...list, item.path]),
+                      : [...list, item.path])),
                   }),
                   h('span', { className: 'he-pick-name' }, item.label),
                   h('span', { className: 'he-pick-path' }, item.path),
@@ -762,30 +795,51 @@ window.__ModuleLoader__.load({
                 )),
           ),
         ),
-        h('div', { className: 'he-row' },
-          h('label', null, tr('settings.sessions')),
+        h('div', { className: 'he-section' },
+          h('div', { className: 'he-section-head' },
+            h('b', null, tr('settings.scopeSessions')),
+            h('span', null, tr('settings.sessionsHint')),
+            h('button', {
+              className: 'he-btn',
+              disabled: busy,
+              onClick: () => onRefresh && onRefresh(),
+            }, tr('settings.refresh')),
+          ),
+          h('div', { className: 'he-sum' },
+            `${tr('settings.checked')} ${selList.length}`,
+            selList.length ? `：${selList.map((id) => {
+              const hit = (workspaces || [])
+                .flatMap((item) => item.sessions || [])
+                .find((session) => session.id === id)
+              return hit ? hit.title : id
+            }).join('、')}` : '',
+          ),
           h('div', { className: 'he-pick he-pick-tall' },
             (workspaces.flatMap((item) => (item.sessions || []).map((s) => ({ ...s, workspace: item.path }))))
               .length === 0
               ? h('div', { className: 'he-hint' }, tr('settings.noSessions'))
               : (workspaces.flatMap((item) => (item.sessions || []).map((s) => ({ ...s, workspace: item.path }))))
                   .slice(0, 60)
-                  .map((s) => h('label', { key: s.id, className: 'he-pick-row' },
-                    h('input', {
-                      type: 'checkbox',
-                      checked: selList.includes(s.id) || s.inScope === true,
-                      onChange: () => setSelList((list) => (list.includes(s.id)
-                        ? list.filter((value) => value !== s.id)
-                        : [...list, s.id])),
-                    }),
-                    h('span', { className: 'he-pick-name', title: s.id }, s.title || s.id),
-                    h('span', { className: 'he-pick-path' },
-                      [
-                        s.live ? tr('settings.live') : '',
-                        ago(s.lastActiveAt, tr),
-                        s.archived ? tr('settings.archived') : '',
-                      ].filter(Boolean).join(' · ')),
-                  )),
+                  .map((s) => {
+                    const isCurrent = targets?.currentKey && s.key === targets.currentKey
+                    return h('label', { key: s.id, className: 'he-pick-row' },
+                      h('input', {
+                        type: 'checkbox',
+                        checked: selList.includes(s.id) || s.inScope === true,
+                        onChange: () => setSelList((list) => (list.includes(s.id)
+                          ? list.filter((value) => value !== s.id)
+                          : [...list, s.id])),
+                      }),
+                      h('span', { className: 'he-pick-name', title: s.id }, s.title || s.id),
+                      isCurrent ? h('b', { className: 'he-tag' }, tr('settings.currentBadge')) : null,
+                      h('span', { className: 'he-pick-path' },
+                        [
+                          s.live ? tr('settings.live') : tr('settings.dead'),
+                          ago(s.lastActiveAt, tr),
+                          s.archived ? tr('settings.archived') : '',
+                        ].filter(Boolean).join(' · ')),
+                    )
+                  }),
           ),
         ),
         h('div', { className: 'he-inline' },
@@ -972,7 +1026,7 @@ window.__ModuleLoader__.load({
             : null,
           view && tab === 'logs' ? h(Logs, { view, tr }) : null,
           tab === 'settings'
-            ? h(Settings, { view, scope, targets, tr, onSave, onScope, onReset, busy })
+            ? h(Settings, { view, scope, targets, tr, onSave, onScope, onReset, onRefresh: loadTargets, busy })
             : null,
         ),
         h('div', { className: 'he-flash', 'data-on': flash ? 'true' : 'false' }, flash),
@@ -990,7 +1044,7 @@ window.__ModuleLoader__.load({
           h('b', null, tr('panel.title')),
           h('span', null, tr('settings.embedHint')),
         ),
-        h(Settings, { view, scope, targets, tr, onSave, onScope, onReset, busy }),
+        h(Settings, { view, scope, targets, tr, onSave, onScope, onReset, onRefresh: loadTargets, busy }),
         h('div', { className: 'he-flash', 'data-on': flash ? 'true' : 'false' }, flash),
         h('style', null, CSS),
       )
